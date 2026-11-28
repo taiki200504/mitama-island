@@ -649,12 +649,8 @@ final class AppModel {
     @ObservationIgnored let idle = UserIdleWatcher()
     /// What is coming up, for the closed island's otherwise blank state.
     let calendar = CalendarWatcher()
-    let voiceRequestSettings = VoiceRequestSettings()
     /// Who rings meeting-start alerts, as last read from the database; nil until read or when unreadable (then quiet).
     private(set) var meetingAlertOwner: MeetingAlertOwner?
-    let voiceRequest = VoiceRequestSession()
-    /// The last result of a spoken request, as a localization key the pane shows; nil clears it.
-    private(set) var voiceRequestStatusKey: String?
     /// The one countdown/Pomodoro/eye-break the app runs.
     let focusTimer = FocusTimerCoordinator()
     /// What you've recently copied. Off by default — see `ClipboardSettings`.
@@ -765,8 +761,6 @@ final class AppModel {
         }
     }
 
-    var canOpenMitamaRecordingMenu: Bool { mitamaRecordingAppURL != nil }
-
     private var mitamaRecordingAppURL: URL? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MitamaAppLink.bundleIdentifier),
               let types = Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]],
@@ -775,7 +769,7 @@ final class AppModel {
         return url
     }
 
-    /// Header mic: stop island earshot when it is on; otherwise open the Mac app’s recording UI or fall back on island.
+    /// Header mic: stop legacy island recording, otherwise toggle recording in mitama.
     func toggleHeaderRecording() {
         let recordingAppURL = mitamaRecordingAppURL
         switch IslandHeaderRecording.action(
@@ -785,8 +779,8 @@ final class AppModel {
         case .stop:
             settings.ambientListen.isEnabled = false
             earshot.settingsChanged()
-        case .startOnIsland:
-            startIslandAmbientRecording()
+        case .showMitamaGuidance:
+            present(notice: lang.t("island.header.openMitamaRecordingFailed"))
         case .toggleOnMitama:
             guard let appURL = recordingAppURL else { return }
             let configuration = NSWorkspace.OpenConfiguration()
@@ -799,13 +793,6 @@ final class AppModel {
                 }
             }
         }
-    }
-
-    private func startIslandAmbientRecording() {
-        if !settings.ambientListen.isEnabled {
-            settings.ambientListen.isEnabled = true
-        }
-        earshot.settingsChanged()
     }
 
     /// Agent sessions and hours mitama has counted since Monday.
@@ -844,19 +831,6 @@ final class AppModel {
     private static var macAppRequirement: String? { Bundle.main.object(forInfoDictionaryKey: "MitamaMacAppRequirement") as? String }
 
     nonisolated static let handoffStore = PendingHandoffStore()
-
-    /// Wires the hold-to-talk session to the hand-off (called once at launch).
-    func wireVoiceRequest() {
-        voiceRequest.onHeard = { [weak self] id, text in
-            guard let self else { return }
-            switch self.handOffVoice(utteranceID: id, text: text) {
-            case .mac: self.voiceRequestStatusKey = "settings.mitama.voice.status.sentMac"
-            case .hub: self.voiceRequestStatusKey = "settings.mitama.voice.status.sentHub"
-            case .tooLong: self.voiceRequestStatusKey = "settings.mitama.voice.status.tooLong"
-            case .empty: self.voiceRequestStatusKey = "settings.mitama.voice.status.heardNothing"
-            }
-        }
-    }
 
     /// Hands a spoken request over. The utterance id was minted when recognition started and is kept until the
     /// receipt is confirmed, so a resend is the same request. It opens the Mac app only after its bundle id and
@@ -1197,7 +1171,6 @@ final class AppModel {
         // Wired regardless of the setting below: the callback itself checks
         // `alertsWhenEventStarts` before doing anything, and the watcher only
         // ever calls it while it's actually running.
-        wireVoiceRequest()
         if !harnessConfiguration.isNoninteractiveSnapshot {
             Task { @MainActor in
                 await refreshMeetingAlertOwner()

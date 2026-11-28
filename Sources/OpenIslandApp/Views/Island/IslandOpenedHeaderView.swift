@@ -143,9 +143,7 @@ extension IslandPanelView {
         let isOn = model.settings.ambientListen.isEnabled
         let isRecording = isOn && model.earshot.phase == .listening
         let isBroken = isOn && !isRecording && model.earshot.phase != .pausedForCall
-        let idleLabelKey = !isOn && model.canOpenMitamaRecordingMenu
-            ? "island.header.openMitamaRecording"
-            : "island.header.record"
+        let idleLabelKey = "island.header.openMitamaRecording"
         let label = model.lang.t("settings.earshot.section") + " · "
             + model.lang.t(isRecording ? "island.header.recording"
                 : isBroken ? "island.header.recordFailed" : idleLabelKey)

@@ -27,15 +27,15 @@ import Testing
         block.append("あいうえおかきく")
         #expect(block.take(end: Date(timeIntervalSince1970: 45), audio: nil)?.hasSuffix("audio=none\nあいうえおかきく\n") == true)
     }
-    @Test @MainActor func preferenceDefaultsOnAndPersists() throws {
+    @Test @MainActor func preferenceDefaultsOffAndPersists() throws {
         let name = "LiveTextBlockTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let store = PreferenceStore(suite: defaults)
         let settings = AmbientListenSettings(store: store)
-        #expect(settings.liveTranscriptionEnabled)
-        settings.liveTranscriptionEnabled = false
-        #expect(!AmbientListenSettings(store: store).liveTranscriptionEnabled)
+        #expect(!settings.liveTranscriptionEnabled)
+        settings.liveTranscriptionEnabled = true
+        #expect(AmbientListenSettings(store: store).liveTranscriptionEnabled)
     }
     @Test func utcFilename() {
         #expect(LiveTextBlock.filename(at: Date(timeIntervalSince1970: 0), id: UUID(uuidString: "ABCDEF01-2345-6789-ABCD-EF0123456789")!) == "19700101T000000-abcdef01.txt")
