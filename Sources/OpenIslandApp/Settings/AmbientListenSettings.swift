@@ -25,7 +25,7 @@ final class AmbientListenSettings: PreferenceGroup {
     }
 
     var liveTranscriptionEnabled: Bool {
-        get { read(\.liveTranscriptionEnabled, Keys.liveTranscription, true) }
+        get { read(\.liveTranscriptionEnabled, Keys.liveTranscription, false) }
         set { write(\.liveTranscriptionEnabled, Keys.liveTranscription, newValue) }
     }
 

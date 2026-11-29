@@ -1020,8 +1020,7 @@
 "settings.audio.builtInMic" = "Use the Mac’s built-in microphone";
 "settings.audio.builtInMic.help" = "Use the built-in microphone to prevent Bluetooth headphones from reducing music quality when their microphone is active.";
 
-"island.header.record" = "Record";
-"island.header.openMitamaRecording" = "Record in mitama";
+"island.header.openMitamaRecording" = "Start / stop recording in mitama";
 "island.header.recordFailed" = "Not recording — click to turn off";
 "island.header.recording" = "Recording";
 
@@ -1044,21 +1043,7 @@
 "island.jarvis.failed" = "Could not confirm the result";
 
 /* Spoken requests (hold to talk) */
-"settings.mitama.section.voice" = "Ask out loud";
-"settings.mitama.voice.enabled" = "Ask mitama by voice";
-"settings.mitama.voice.enabled.help" = "Off by default. Listens only while you hold the button, recognized on this Mac, nothing saved.";
-"settings.mitama.voice.hold" = "Hold to talk";
-"settings.mitama.voice.hold.button" = "Hold to talk";
-"settings.mitama.voice.release" = "Release to send";
-"settings.mitama.voice.status.off" = "Voice requests are off.";
-"settings.mitama.voice.status.listening" = "Listening…";
-"settings.mitama.voice.status.heardNothing" = "Nothing was heard.";
-"settings.mitama.voice.status.sentMac" = "Handed to the mitama app on this Mac. Press Send there.";
-"settings.mitama.voice.status.sentHub" = "Opened in mitama OS. Press once to send.";
-"settings.mitama.voice.status.tooLong" = "Too long (over 4000 characters). Shorten it and try again.";
-"settings.mitama.voice.status.tooLongHeld" = "Stopped after 60 seconds.";
-"settings.mitama.voice.status.denied" = "Allow the microphone and speech recognition in System Settings.";
-"settings.mitama.voice.status.unsupported" = "On-device Japanese recognition is not available on this Mac.";
+"settings.mitama.section.voice" = "Recording";
 
 "island.peek.approval" = "Allow";
 "island.peek.question" = "Ask";
@@ -1066,3 +1051,5 @@
 "island.peek.moreWaiting" = "%d more waiting";
 
 "island.header.openMitamaRecordingFailed" = "Couldn’t open mitama. Open mitama and choose Voice and Recording.";
+
+"settings.mitama.recording.help" = "Recording takes place in the mitama app.";

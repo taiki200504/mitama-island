@@ -1,8 +1,8 @@
 # Ambient live transcription
 
 The standing microphone optionally transcribes Japanese on-device with macOS 26
-SpeechAnalyzer / SpeechTranscriber. The preference defaults to enabled independently
-of the existing standing-microphone opt-in. No model downloads or permission
+SpeechAnalyzer / SpeechTranscriber. The preference defaults to off independently
+of the existing standing-microphone opt-in. Existing saved choices are preserved. No model downloads or permission
 prompts are initiated here. Unsupported systems, missing installed assets, or
 missing speech authorization disable recognition while WAV capture continues.
 

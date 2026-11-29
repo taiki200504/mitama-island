@@ -11,7 +11,7 @@ struct IslandHeaderRecordingTests {
         #expect(IslandHeaderRecording.action(ambientListenEnabled: false, mitamaAppInstalled: true) == .toggleOnMitama)
     }
 
-    @Test func startsOnIslandWhenIdleAndAppMissing() {
-        #expect(IslandHeaderRecording.action(ambientListenEnabled: false, mitamaAppInstalled: false) == .startOnIsland)
+    @Test func guidesToMitamaWhenIdleAndAppMissing() {
+        #expect(IslandHeaderRecording.action(ambientListenEnabled: false, mitamaAppInstalled: false) == .showMitamaGuidance)
     }
 }
