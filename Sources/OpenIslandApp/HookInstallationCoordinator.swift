@@ -1085,7 +1085,11 @@ final class HookInstallationCoordinator {
 
     // MARK: - Monitoring
 
-    func startClaudeUsageMonitoringIfNeeded() {
+    static func claudeUsagePollInterval(onAC: Bool) -> Duration {
+        .seconds(onAC ? 5 : 60)
+    }
+
+    func startClaudeUsageMonitoringIfNeeded(isOnAC: @escaping @MainActor () -> Bool) {
         guard claudeUsageMonitorTask == nil else { return }
 
         claudeUsageMonitorTask = Task { @MainActor [weak self] in
@@ -1093,7 +1097,9 @@ final class HookInstallationCoordinator {
 
             while !Task.isCancelled {
                 self.refreshClaudeUsageState()
-                try? await Task.sleep(for: .seconds(5))
+                do {
+                    try await Task.sleep(for: Self.claudeUsagePollInterval(onAC: isOnAC()))
+                } catch { return }
             }
         }
     }

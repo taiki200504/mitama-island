@@ -48,12 +48,22 @@ final class QuietSceneMonitor {
         self.screenIsLocked = screenIsLocked
     }
 
+    var isPolling: Bool { timerBox.timer != nil }
+
     func start() {
-        guard timerBox.timer == nil else { return }
+        guard observers.isEmpty else { return }
         observeScreenSleep()
         refresh()
+        startPollingIfAwake()
+    }
+
+    private func startPollingIfAwake() {
+        guard !screensAreAsleep, !isPolling else { return }
         let timer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { @Sendable [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                guard let self, self.isPolling else { return }
+                self.refresh()
+            }
         }
         timer.tolerance = Self.pollInterval / 2
         timerBox.timer = timer
@@ -64,6 +74,7 @@ final class QuietSceneMonitor {
         let center = NSWorkspace.shared.notificationCenter
         observers.forEach(center.removeObserver)
         observers.removeAll()
+        screensAreAsleep = false
     }
 
     /// 読み取った場面が変わったときだけ呼ぶ。何をするかはここでは決めない
@@ -106,11 +117,20 @@ final class QuietSceneMonitor {
         ].map { name, asleep in
             center.addObserver(forName: name, object: nil, queue: .main) { @Sendable [weak self] _ in
                 Task { @MainActor in
-                    self?.screensAreAsleep = asleep
-                    self?.refresh()
+                    self?.updateScreenSleep(asleep)
                 }
             }
         }
+    }
+
+    func updateScreenSleep(_ asleep: Bool) {
+        guard !observers.isEmpty, screensAreAsleep != asleep else { return }
+        screensAreAsleep = asleep
+        if asleep {
+            timerBox.invalidate()
+        }
+        refresh()
+        startPollingIfAwake()
     }
 
     /// The login-session dictionary is the only place macOS reports the lock

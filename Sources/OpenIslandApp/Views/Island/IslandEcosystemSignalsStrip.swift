@@ -17,14 +17,14 @@ struct IslandEcosystemSignalsStrip: View {
     private var lang: LanguageManager { model.lang }
 
     private var automation: BrowserAutomationActivity? {
-        guard model.automationSignalEnabled, model.ecosystemSignals.state.automationIsRunning else {
+        guard automationIsRunning else {
             return nil
         }
         return model.ecosystemSignals.state.automationActivity
     }
 
     private var automationIsRunning: Bool {
-        model.automationSignalEnabled && model.ecosystemSignals.state.automationIsRunning
+        model.ecosystemSignals.state.automationIsRunning
     }
 
     private var jobSummary: MitamaJobSummary? {
@@ -33,8 +33,7 @@ struct IslandEcosystemSignalsStrip: View {
     }
 
     private var codexFailure: CodexFailure? {
-        guard model.codexSignalEnabled else { return nil }
-        return model.ecosystemSignals.state.codexFailure
+        model.ecosystemSignals.state.codexFailure
     }
 
     var body: some View {
