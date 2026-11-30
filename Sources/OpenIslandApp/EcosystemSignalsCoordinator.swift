@@ -50,11 +50,11 @@ final class EcosystemSignalsCoordinator {
     private var automationTask: Task<Void, Never>?
     private var codexTask: Task<Void, Never>?
 
-    var automationEnabled = true {
+    var automationEnabled = false {
         didSet { applyEnablement() }
     }
 
-    var codexEnabled = true {
+    var codexEnabled = false {
         didSet { applyEnablement() }
     }
 

@@ -48,6 +48,30 @@ struct QuietSceneMonitorTests {
         #expect(monitor.snapshot.screenIsBeingShared == .inactive)
     }
 
+    @Test("Screen sleep stops polling and wake refreshes immediately")
+    func pausesWhileScreensSleep() {
+        var locked = false
+        let monitor = QuietSceneMonitor(screenIsLocked: { locked })
+        monitor.start()
+        defer { monitor.stop() }
+        #expect(monitor.isPolling)
+
+        monitor.updateScreenSleep(true)
+        monitor.start()
+        #expect(!monitor.isPolling)
+        #expect(monitor.snapshot.screenIsObscured == .active)
+
+        monitor.updateScreenSleep(false)
+        #expect(monitor.isPolling)
+        #expect(monitor.snapshot.screenIsObscured == .inactive)
+
+        locked = true
+        monitor.updateScreenSleep(true)
+        monitor.stop()
+        monitor.updateScreenSleep(false)
+        #expect(!monitor.isPolling)
+    }
+
     @Test("Reports the focus mode macOS has on")
     func readsFocus() throws {
         let monitor = try monitor(

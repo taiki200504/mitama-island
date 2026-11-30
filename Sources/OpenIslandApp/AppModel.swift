@@ -601,7 +601,7 @@ final class AppModel {
     /// The island's window onto the rest of mitama: the browser being driven,
     /// the job queue, the Codex gate. On by default — each one costs a local
     /// poll, and the job counts ride the feed's existing query.
-    var automationSignalEnabled: Bool = true {
+    var automationSignalEnabled: Bool = false {
         didSet {
             guard !isRestoringSnapshotPreferences, automationSignalEnabled != oldValue else { return }
             UserDefaults.standard.set(automationSignalEnabled, forKey: Self.automationSignalKey)
@@ -617,7 +617,7 @@ final class AppModel {
         }
     }
 
-    var codexSignalEnabled: Bool = true {
+    var codexSignalEnabled: Bool = false {
         didSet {
             guard !isRestoringSnapshotPreferences, codexSignalEnabled != oldValue else { return }
             UserDefaults.standard.set(codexSignalEnabled, forKey: Self.codexSignalKey)
@@ -1144,9 +1144,9 @@ final class AppModel {
         // Default ON: `bool(forKey:)` answers false for a key nobody has
         // written yet, so the absence of the key has to be asked about first.
         let defaults = UserDefaults.standard
-        automationSignalEnabled = defaults.object(forKey: Self.automationSignalKey) as? Bool ?? true
+        automationSignalEnabled = defaults.bool(forKey: Self.automationSignalKey)
         jobSignalEnabled = defaults.object(forKey: Self.jobSignalKey) as? Bool ?? true
-        codexSignalEnabled = defaults.object(forKey: Self.codexSignalKey) as? Bool ?? true
+        codexSignalEnabled = defaults.bool(forKey: Self.codexSignalKey)
         mitamaFeed.jobSummaryEnabled = jobSignalEnabled
         if !harnessConfiguration.isNoninteractiveSnapshot {
             ecosystemSignals.automationEnabled = automationSignalEnabled
@@ -1907,7 +1907,7 @@ final class AppModel {
             showsNextEvent: settings.display.showsNextEvent,
             timer: focusTimerAccessoryInput(now: now),
             // mitama が裏でブラウザを操作している間だけ点く
-            automationIsRunning: automationSignalEnabled && ecosystemSignals.state.automationIsRunning,
+            automationIsRunning: ecosystemSignals.state.automationIsRunning,
             nowPlaying: nowPlayingAccessoryInput(),
             // macOS lights the camera indicator for as long as the device
             // runs, and the island is the only thing that can say why.
@@ -2182,7 +2182,7 @@ final class AppModel {
             hooks.refreshOpenCodePluginStatus()
             hooks.refreshCursorHookStatus()
             hooks.refreshClaudeUsageState()
-            hooks.startClaudeUsageMonitoringIfNeeded()
+            hooks.startClaudeUsageMonitoringIfNeeded { [weak self] in self?.power.isOnAC ?? false }
             if showCodexUsage {
                 hooks.refreshCodexUsageState()
                 hooks.startCodexUsageMonitoringIfNeeded()

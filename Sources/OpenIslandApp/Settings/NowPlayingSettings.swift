@@ -11,12 +11,9 @@ final class NowPlayingSettings: PreferenceGroup {
         self.store = store
     }
 
-    /// On by default: unlike the eye-break timer, Now Playing never
-    /// interrupts anything on its own — it only ever reflects whatever is
-    /// already playing, so there's no "surprised by a feature that started
-    /// itself" moment to guard against.
+    /// Opt in to running the MediaRemote adapter in the background.
     var enabled: Bool {
-        get { read(\.enabled, Keys.enabled, true) }
+        get { read(\.enabled, Keys.enabled, false) }
         set { write(\.enabled, Keys.enabled, newValue) }
     }
 
