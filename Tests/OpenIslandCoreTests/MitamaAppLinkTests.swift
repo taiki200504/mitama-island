@@ -6,6 +6,7 @@ struct MitamaAppLinkTests {
     @Test func buildsMenuOpenURL() {
         #expect(MitamaAppLink.menuOpenURL.absoluteString == "app.mitama.os.mac.menu://open")
         #expect(MitamaAppLink.recordToggleURL.absoluteString == "app.mitama.os.mac.menu://record")
+        #expect(MitamaAppLink.recordDetailsURL.absoluteString == "app.mitama.os.mac.menu://record-details")
     }
 
     @Test func buildsOpenURLWithPath() {

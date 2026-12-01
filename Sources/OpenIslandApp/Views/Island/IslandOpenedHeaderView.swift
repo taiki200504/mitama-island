@@ -147,20 +147,25 @@ extension IslandPanelView {
         let label = model.lang.t("settings.earshot.section") + " · "
             + model.lang.t(isRecording ? "island.header.recording"
                 : isBroken ? "island.header.recordFailed" : idleLabelKey)
-        return Button {
-            model.toggleHeaderRecording()
-        } label: {
-            Image(systemName: isRecording ? "mic.fill" : isBroken ? "exclamationmark.triangle.fill" : "mic.slash")
-                .font(.islandText(size: 10, weight: .bold))
-                .foregroundStyle(isRecording ? Color.white
-                    : isBroken ? SAOGrammar.Palette.accentOrange : V6Palette.paper.opacity(0.62))
-                .frame(width: Self.headerControlButtonSize, height: Self.headerControlButtonSize)
-                .background(isRecording ? Color.red : V6Palette.paper.opacity(0.08), in: Circle())
-                .shadow(color: isRecording ? Color.red.opacity(0.7) : .clear, radius: 4)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .help(label)
+        return Image(systemName: isRecording ? "mic.fill" : isBroken ? "exclamationmark.triangle.fill" : "mic")
+            .font(.islandText(size: 10, weight: .bold))
+            .foregroundStyle(isRecording ? Color.white
+                : isBroken ? SAOGrammar.Palette.accentOrange : V6Palette.paper.opacity(0.62))
+            .frame(width: Self.headerControlButtonSize, height: Self.headerControlButtonSize)
+            .background(isRecording ? Color.red : V6Palette.paper.opacity(0.08), in: Circle())
+            .shadow(color: isRecording ? Color.red.opacity(0.7) : .clear, radius: 4)
+            .contentShape(Circle())
+            .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { press in
+                switch press {
+                case .first: model.openHeaderRecordingDetails()
+                case .second: model.toggleHeaderRecording()
+                }
+            })
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.toggleHeaderRecording() }
+            .accessibilityAction(named: Text("録音の詳細")) { model.openHeaderRecordingDetails() }
+            .help(label)
     }
 
     /// Says the camera is open, for as long as it is open.
