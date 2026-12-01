@@ -22,6 +22,8 @@ public enum MitamaAppLink {
         return components.url!
     }()
 
+    public static let recordDetailsURL = URL(string: "\(menuScheme)://record-details")!
+
     /// `app.mitama.os.mac://open?path=/notifications`. An invalid path falls back to "/".
     public static func url(path: String) -> URL {
         var components = URLComponents()

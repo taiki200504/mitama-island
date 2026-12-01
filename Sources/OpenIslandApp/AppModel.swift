@@ -782,15 +782,28 @@ final class AppModel {
         case .showMitamaGuidance:
             present(notice: lang.t("island.header.openMitamaRecordingFailed"))
         case .toggleOnMitama:
-            guard let appURL = recordingAppURL else { return }
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = true
-            NSWorkspace.shared.open([MitamaAppLink.recordToggleURL], withApplicationAt: appURL, configuration: configuration) { [weak self] _, error in
-                guard error != nil else { return }
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.present(notice: self.lang.t("island.header.openMitamaRecordingFailed"))
-                }
+            if let recordingAppURL {
+                openMitamaRecording(MitamaAppLink.recordToggleURL, at: recordingAppURL)
+            }
+        }
+    }
+
+    func openHeaderRecordingDetails() {
+        guard let appURL = mitamaRecordingAppURL else {
+            present(notice: lang.t("island.header.openMitamaRecordingFailed"))
+            return
+        }
+        openMitamaRecording(MitamaAppLink.recordDetailsURL, at: appURL)
+    }
+
+    private func openMitamaRecording(_ url: URL, at appURL: URL) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { [weak self] _, error in
+            guard error != nil else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.present(notice: self.lang.t("island.header.openMitamaRecordingFailed"))
             }
         }
     }
