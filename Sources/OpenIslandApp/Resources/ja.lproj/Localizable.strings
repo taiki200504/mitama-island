@@ -1020,9 +1020,12 @@
 "settings.audio.builtInMic" = "Mac内蔵マイクを使う";
 "settings.audio.builtInMic.help" = "Bluetoothイヤホンのマイクを使うと音楽の音質が落ちるため、内蔵マイクに固定します";
 
-"island.header.openMitamaRecording" = "mitama の録音を開始・停止";
+"island.header.openMitamaRecording" = "mitama の録音操作";
 "island.header.recordFailed" = "録音できていません（押すと止めます）";
 "island.header.recording" = "録音中";
+"island.header.openFirstDecision" = "先頭の判断を開く";
+"island.header.stopMacRecording" = "録音を停止";
+"island.header.mitamaCompanionActionFailed" = "mitamaで操作できませんでした。";
 
 "keepAwake.mode.alwaysOn" = "常時稼働（Mac mini の代わり）";
 "keepAwake.alwaysOn.short" = "常時稼働";

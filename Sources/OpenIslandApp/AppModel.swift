@@ -761,6 +761,62 @@ final class AppModel {
         }
     }
 
+    var mitamaCompanionState: MitamaCompanionState? { runningMitamaCompanion?.state }
+
+    private var runningMitamaCompanion: (state: MitamaCompanionState, application: NSRunningApplication)? {
+        let url = AmbientListenSession.defaultDirectory
+            .deletingLastPathComponent()
+            .appendingPathComponent("island-state.json")
+        guard let snapshot = MitamaCompanionState.read(from: url),
+              let application = NSRunningApplication(processIdentifier: snapshot.state.pid),
+              !application.isTerminated,
+              MitamaCompanionState.matchesRunningApp(bundleID: application.bundleIdentifier,
+                  launchedAt: application.launchDate, modifiedAt: snapshot.modifiedAt)
+        else { return nil }
+        return (snapshot.state, application)
+    }
+
+    func openFirstMitamaDecision() {
+        guard let companion = runningMitamaCompanion, companion.state.hasDecision else { return }
+        openMitamaCompanionLink(MitamaAppLink.menuDecisionURL, application: companion.application)
+    }
+
+    func stopMitamaCompanionRecording(_ snapshot: MitamaCompanionState) {
+        guard let socket = snapshot.recordingStopSocket,
+              let current = runningMitamaCompanion?.state,
+              current.pid == snapshot.pid, current.recordingStopSocket == socket else { return }
+        let requirement = Self.mitamaCompanionRequirement
+        Task {
+            let stopped = await Task.detached { MitamaStopSocket.request(name: socket, requirement: requirement) }.value
+            if !stopped { present(notice: lang.t("island.header.mitamaCompanionActionFailed")) }
+        }
+    }
+
+    private static var mitamaCompanionRequirement: String {
+        macAppRequirement
+            ?? #"anchor apple generic and identifier "app.mitama.os.mac" and certificate leaf[subject.OU] = "26QCY83B5A""#
+    }
+
+    private func openMitamaCompanionLink(_ url: URL, application: NSRunningApplication) {
+        let errorKey = "island.header.mitamaCompanionActionFailed"
+        let requirement = Self.mitamaCompanionRequirement
+        guard let appURL = RecipientAppCheck.verified(application.bundleURL,
+            bundleID: MitamaAppLink.bundleIdentifier, requirement: requirement) else {
+            present(notice: lang.t(errorKey))
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.allowsRunningApplicationSubstitution = false
+        NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { [weak self] _, error in
+            guard error != nil else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.present(notice: self.lang.t(errorKey))
+            }
+        }
+    }
+
     private var mitamaRecordingAppURL: URL? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MitamaAppLink.bundleIdentifier),
               let types = Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]],
@@ -769,7 +825,7 @@ final class AppModel {
         return url
     }
 
-    /// Header mic: stop legacy island recording, otherwise toggle recording in mitama.
+    /// Header mic: stop the current recording, or open recording details in mitama.
     func toggleHeaderRecording() {
         let recordingAppURL = mitamaRecordingAppURL
         switch IslandHeaderRecording.action(
@@ -782,8 +838,10 @@ final class AppModel {
         case .showMitamaGuidance:
             present(notice: lang.t("island.header.openMitamaRecordingFailed"))
         case .toggleOnMitama:
-            if let recordingAppURL {
-                openMitamaRecording(MitamaAppLink.recordToggleURL, at: recordingAppURL)
+            if let snapshot = mitamaCompanionState, snapshot.canStopRecording {
+                stopMitamaCompanionRecording(snapshot)
+            } else if let recordingAppURL {
+                openMitamaRecording(MitamaAppLink.recordDetailsURL, at: recordingAppURL)
             }
         }
     }

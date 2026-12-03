@@ -1020,9 +1020,12 @@
 "settings.audio.builtInMic" = "使用 Mac 内置麦克风";
 "settings.audio.builtInMic.help" = "使用蓝牙耳机的麦克风会降低音乐音质，因此固定使用内置麦克风。";
 
-"island.header.openMitamaRecording" = "在 mitama 中开始／停止录音";
+"island.header.openMitamaRecording" = "mitama 录音控制";
 "island.header.recordFailed" = "录音失败";
 "island.header.recording" = "录音中";
+"island.header.openFirstDecision" = "打开首个待决事项";
+"island.header.stopMacRecording" = "停止录音";
+"island.header.mitamaCompanionActionFailed" = "无法在 mitama 中完成此操作。";
 
 "keepAwake.mode.alwaysOn" = "常时运行（代替 Mac mini）";
 "keepAwake.alwaysOn.short" = "常时运行";
