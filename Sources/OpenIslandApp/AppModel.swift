@@ -825,7 +825,7 @@ final class AppModel {
         return url
     }
 
-    /// Header mic: stop legacy island recording, otherwise toggle recording in mitama.
+    /// Header mic: stop the current recording, or open recording details in mitama.
     func toggleHeaderRecording() {
         let recordingAppURL = mitamaRecordingAppURL
         switch IslandHeaderRecording.action(
@@ -838,8 +838,10 @@ final class AppModel {
         case .showMitamaGuidance:
             present(notice: lang.t("island.header.openMitamaRecordingFailed"))
         case .toggleOnMitama:
-            if let recordingAppURL {
-                openMitamaRecording(MitamaAppLink.recordToggleURL, at: recordingAppURL)
+            if let snapshot = mitamaCompanionState, snapshot.canStopRecording {
+                stopMitamaCompanionRecording(snapshot)
+            } else if let recordingAppURL {
+                openMitamaRecording(MitamaAppLink.recordDetailsURL, at: recordingAppURL)
             }
         }
     }

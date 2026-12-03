@@ -16,6 +16,8 @@ enum MitamaStopSocket {
         guard peer >= 0 else { return false }
         defer { close(peer) }
 
+        guard fcntl(peer, F_SETFD, FD_CLOEXEC) == 0 else { return false }
+
         var timeout = timeval(tv_sec: 2, tv_usec: 0)
         var noSignal: Int32 = 1
         guard setsockopt(peer, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0,
