@@ -20,7 +20,7 @@ struct MitamaCompanionControls: View {
 
                     if snapshot.isRecording {
                         Label(model.lang.t("island.header.recording"), systemImage: "mic.fill")
-                            .foregroundStyle(IslandDesignPalette.Status.critical)
+                            .foregroundStyle(IslandDesignPalette.critical)
 
                         if snapshot.canStopRecording {
                             Button(action: model.stopMitamaCompanionRecording) {
