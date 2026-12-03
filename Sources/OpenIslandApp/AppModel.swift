@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Foundation
 import Observation
 import os
@@ -778,15 +779,15 @@ final class AppModel {
 
     func openFirstMitamaDecision() {
         guard let companion = runningMitamaCompanion, companion.state.hasDecision else { return }
-        openMitamaCompanionLink(MitamaAppLink.menuDecisionURL, application: companion.application, activates: true)
+        openMitamaCompanionLink(MitamaAppLink.menuDecisionURL, application: companion.application)
     }
 
     func stopMitamaCompanionRecording() {
         guard let companion = runningMitamaCompanion, companion.state.canStopRecording else { return }
-        openMitamaCompanionLink(MitamaAppLink.menuStopRecordingURL, application: companion.application, activates: false)
+        openMitamaCompanionLink(MitamaAppLink.menuStopRecordingURL, application: companion.application)
     }
 
-    private func openMitamaCompanionLink(_ url: URL, application: NSRunningApplication, activates: Bool) {
+    private func openMitamaCompanionLink(_ url: URL, application: NSRunningApplication) {
         let errorKey = "island.header.mitamaCompanionActionFailed"
         let requirement = Self.macAppRequirement
             ?? #"anchor apple generic and identifier "app.mitama.os.mac" and certificate leaf[subject.OU] = "26QCY83B5A""#
@@ -795,8 +796,16 @@ final class AppModel {
             present(notice: lang.t(errorKey))
             return
         }
+        if url == MitamaAppLink.menuStopRecordingURL {
+            let pid = application.processIdentifier
+            Task {
+                let sent = await Task.detached { Self.sendMitamaStopEvent(to: pid) }.value
+                if !sent { present(notice: lang.t(errorKey)) }
+            }
+            return
+        }
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = activates
+        configuration.activates = true
         configuration.allowsRunningApplicationSubstitution = false
         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { [weak self] _, error in
             guard error != nil else { return }
@@ -805,6 +814,17 @@ final class AppModel {
                 self.present(notice: self.lang.t(errorKey))
             }
         }
+    }
+
+    private nonisolated static func sendMitamaStopEvent(to pid: pid_t) -> Bool {
+        // LaunchServices relays open requests. Send this event directly so mitama can verify the island's audit token.
+        let target = NSAppleEventDescriptor(processIdentifier: pid)
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kInternetEventClass), eventID: AEEventID(kAEGetURL),
+                                           targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID),
+                                           transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(NSAppleEventDescriptor(string: MitamaAppLink.menuStopRecordingURL.absoluteString),
+                       forKeyword: AEKeyword(keyDirectObject))
+        return (try? event.sendEvent(options: [.waitForReply, .canInteract], timeout: 2)) != nil
     }
 
     private var mitamaRecordingAppURL: URL? {
