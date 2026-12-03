@@ -6,8 +6,16 @@ public struct MitamaCompanionState: Decodable, Equatable, Sendable {
     public let hasDecision: Bool
     public let isRecording: Bool
     private let canStop: Bool
+    private let stopSocket: String?
 
-    public var canStopRecording: Bool { isRecording && canStop }
+    public var recordingStopSocket: String? {
+        guard isRecording, canStop, let stopSocket,
+              stopSocket.utf8.count == 18, stopSocket.hasPrefix("s-"),
+              stopSocket.dropFirst(2).allSatisfy({ "0123456789abcdef".contains($0) }) else { return nil }
+        return stopSocket
+    }
+
+    public var canStopRecording: Bool { recordingStopSocket != nil }
 
     public static func read(from url: URL) -> (state: Self, modifiedAt: Date)? {
         guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey, .fileSizeKey]),

@@ -23,6 +23,19 @@ struct MitamaCompanionStateTests {
         #expect(!snapshot.canStopRecording)
     }
 
+    @Test func requiresASocketFromTheRenderedRecording() throws {
+        let valid = #"{"pid":150,"hasDecision":true,"isRecording":true,"canStop":true,"stopSocket":"s-0123456789abcdef"}"#
+        let state = try JSONDecoder().decode(MitamaCompanionState.self, from: Data(valid.utf8))
+        #expect(state.canStopRecording)
+        #expect(state.recordingStopSocket == "s-0123456789abcdef")
+
+        for name in ["../stop", "s-0123456789abcde/", ""] {
+            let invalid = valid.replacingOccurrences(of: "s-0123456789abcdef", with: name)
+            let snapshot = try JSONDecoder().decode(MitamaCompanionState.self, from: Data(invalid.utf8))
+            #expect(!snapshot.canStopRecording)
+        }
+    }
+
     @Test func rejectsStateFromPreviousProcessOrDifferentBundle() {
         let launch = Date(timeIntervalSince1970: 100)
         let update = launch.addingTimeInterval(1)

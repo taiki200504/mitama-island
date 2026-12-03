@@ -23,7 +23,7 @@ struct MitamaCompanionControls: View {
                             .foregroundStyle(IslandDesignPalette.critical)
 
                         if snapshot.canStopRecording {
-                            Button(action: model.stopMitamaCompanionRecording) {
+                            Button(action: { model.stopMitamaCompanionRecording(snapshot) }) {
                                 Label(model.lang.t("island.header.stopMacRecording"), systemImage: "stop.fill")
                             }
                             .buttonStyle(.bordered)

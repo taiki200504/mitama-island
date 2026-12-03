@@ -9,9 +9,8 @@ struct MitamaAppLinkTests {
         #expect(MitamaAppLink.recordDetailsURL.absoluteString == "app.mitama.os.mac.menu://record-details")
     }
 
-    @Test func buildsDecisionAndStopLinksForTheMacApp() {
+    @Test func buildsDecisionLinkForTheMacApp() {
         #expect(MitamaAppLink.menuDecisionURL.absoluteString == "app.mitama.os.mac.menu://decision")
-        #expect(MitamaAppLink.menuStopRecordingURL.absoluteString == "app.mitama.os.mac.menu://stop-recording")
     }
 
     @Test func buildsOpenURLWithPath() {
