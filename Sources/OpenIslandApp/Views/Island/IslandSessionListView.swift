@@ -531,7 +531,8 @@ extension IslandPanelView {
             .padding(.trailing, sessionListSideInset)
             .frame(height: 24)
 
-
+            MitamaCompanionControls(model: model)
+                .padding(.horizontal, sessionListSideInset)
         }
     }
 

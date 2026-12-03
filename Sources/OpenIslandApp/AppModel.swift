@@ -761,6 +761,52 @@ final class AppModel {
         }
     }
 
+    var mitamaCompanionState: MitamaCompanionState? { runningMitamaCompanion?.state }
+
+    private var runningMitamaCompanion: (state: MitamaCompanionState, application: NSRunningApplication)? {
+        let url = AmbientListenSession.defaultDirectory
+            .deletingLastPathComponent()
+            .appendingPathComponent("island-state.json")
+        guard let snapshot = MitamaCompanionState.read(from: url),
+              let application = NSRunningApplication(processIdentifier: snapshot.state.pid),
+              !application.isTerminated,
+              MitamaCompanionState.matchesRunningApp(bundleID: application.bundleIdentifier,
+                  launchedAt: application.launchDate, modifiedAt: snapshot.modifiedAt)
+        else { return nil }
+        return (snapshot.state, application)
+    }
+
+    func openFirstMitamaDecision() {
+        guard let companion = runningMitamaCompanion, companion.state.hasDecision else { return }
+        openMitamaCompanionLink(MitamaAppLink.menuDecisionURL, application: companion.application, activates: true)
+    }
+
+    func stopMitamaCompanionRecording() {
+        guard let companion = runningMitamaCompanion, companion.state.canStopRecording else { return }
+        openMitamaCompanionLink(MitamaAppLink.menuStopRecordingURL, application: companion.application, activates: false)
+    }
+
+    private func openMitamaCompanionLink(_ url: URL, application: NSRunningApplication, activates: Bool) {
+        let errorKey = "island.header.mitamaCompanionActionFailed"
+        let requirement = Self.macAppRequirement
+            ?? #"anchor apple generic and identifier "app.mitama.os.mac" and certificate leaf[subject.OU] = "26QCY83B5A""#
+        guard let appURL = RecipientAppCheck.verified(application.bundleURL,
+            bundleID: MitamaAppLink.bundleIdentifier, requirement: requirement) else {
+            present(notice: lang.t(errorKey))
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = activates
+        configuration.allowsRunningApplicationSubstitution = false
+        NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { [weak self] _, error in
+            guard error != nil else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                self.present(notice: self.lang.t(errorKey))
+            }
+        }
+    }
+
     private var mitamaRecordingAppURL: URL? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: MitamaAppLink.bundleIdentifier),
               let types = Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]],

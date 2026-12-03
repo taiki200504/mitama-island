@@ -1022,6 +1022,9 @@
 "island.header.openMitamaRecording" = "在 mitama 中開始／停止錄音";
 "island.header.recordFailed" = "錄音失敗";
 "island.header.recording" = "錄音中";
+"island.header.openFirstDecision" = "開啟首個待決事項";
+"island.header.stopMacRecording" = "停止錄音";
+"island.header.mitamaCompanionActionFailed" = "無法在 mitama 中完成此操作。";
 
 "keepAwake.mode.alwaysOn" = "常時運行（代替 Mac mini）";
 "keepAwake.alwaysOn.short" = "常時運行";

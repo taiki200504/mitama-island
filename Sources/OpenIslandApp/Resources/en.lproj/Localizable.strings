@@ -1023,6 +1023,9 @@
 "island.header.openMitamaRecording" = "Start / stop recording in mitama";
 "island.header.recordFailed" = "Not recording — click to turn off";
 "island.header.recording" = "Recording";
+"island.header.openFirstDecision" = "Open first decision";
+"island.header.stopMacRecording" = "Stop recording";
+"island.header.mitamaCompanionActionFailed" = "Could not complete the action in mitama.";
 
 "keepAwake.mode.alwaysOn" = "Always on (until Mac mini)";
 "keepAwake.alwaysOn.short" = "Always on";
