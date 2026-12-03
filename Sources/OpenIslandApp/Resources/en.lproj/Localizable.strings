@@ -1020,7 +1020,7 @@
 "settings.audio.builtInMic" = "Use the Mac’s built-in microphone";
 "settings.audio.builtInMic.help" = "Use the built-in microphone to prevent Bluetooth headphones from reducing music quality when their microphone is active.";
 
-"island.header.openMitamaRecording" = "Start / stop recording in mitama";
+"island.header.openMitamaRecording" = "Recording controls in mitama";
 "island.header.recordFailed" = "Not recording — click to turn off";
 "island.header.recording" = "Recording";
 "island.header.openFirstDecision" = "Open first decision";

@@ -15,7 +15,7 @@ public enum MitamaAppLink {
         return components.url!
     }()
 
-    /// Starts recording in the Mac app, or stops it when it is already recording (`app.mitama.os.mac.menu://record`).
+    /// Legacy recording link. Current Mac builds open recording details.
     public static let recordToggleURL: URL = {
         var components = URLComponents()
         components.scheme = menuScheme
