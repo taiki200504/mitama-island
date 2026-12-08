@@ -69,6 +69,8 @@ final class AmbientListenSession {
     private var recoveryAttempted = false
     private var captureStartedAt = Date()
     private let writer: SegmentWriter
+    private let systemOutput = SystemOutputCapture()
+    private var systemOutputRestartTask: Task<Void, Never>?
     private var callWatch: Task<Void, Never>?
 
     init(settings: AmbientListenSettings, directory: URL? = nil) {
@@ -117,6 +119,8 @@ final class AmbientListenSession {
     func stop() {
         callWatch?.cancel()
         callWatch = nil
+        systemOutputRestartTask?.cancel()
+        systemOutputRestartTask = nil
         tearDownEngine()
         lastRestartAt = nil
         recoveryAttempted = false
@@ -137,6 +141,31 @@ final class AmbientListenSession {
         }
     }
 
+    /// Rebuilds capture when earshot sub-settings change while listening.
+    func restartCaptureIfRunning() {
+        guard isRunning else { return }
+        applyRemoteAudioSetting()
+    }
+
+    /// Starts or stops system-output capture immediately (no `restartCapture` throttle).
+    func applyRemoteAudioSetting() {
+        guard isRunning else { return }
+        let include = settings.includeRemoteCallAudio
+        systemOutput.setMixingEnabled(include)
+        if include {
+            let format = engine.inputNode.outputFormat(forBus: 0)
+            guard format.sampleRate > 0 else { return }
+            if systemOutput.isActive {
+                return
+            }
+            startSystemOutputCapture(format: format)
+        } else {
+            systemOutputRestartTask?.cancel()
+            systemOutputRestartTask = nil
+            systemOutput.stop()
+        }
+    }
+
     private func tearDownEngine() {
         if let configurationObserver {
             NotificationCenter.default.removeObserver(configurationObserver)
@@ -147,6 +176,8 @@ final class AmbientListenSession {
             engine.inputNode.removeTap(onBus: 0)
             tapInstalled = false
         }
+        systemOutput.setMixingEnabled(false)
+        systemOutput.stop()
         engine.stop()
         writer.close()
     }
@@ -197,7 +228,12 @@ final class AmbientListenSession {
         // so everything it needs lives inside SegmentWriter, which is its own
         // lock-guarded box.
         let writer = self.writer
+        let systemOutput = self.systemOutput
+        systemOutput.setMixingEnabled(settings.includeRemoteCallAudio)
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+            if systemOutput.shouldMix(), systemOutput.isActive {
+                systemOutput.mix(into: buffer)
+            }
             writer.append(buffer)
         }
 
@@ -224,7 +260,37 @@ final class AmbientListenSession {
             return
         }
 
+        if settings.includeRemoteCallAudio {
+            startSystemOutputCapture(format: format)
+        }
+
         startCallWatch()
+    }
+
+    private func startSystemOutputCapture(format: AVAudioFormat) {
+        let started = systemOutput.start(targetFormat: format) { [weak self] in
+            Task { @MainActor in
+                self?.restartSystemOutputAfterOutputDeviceChange()
+            }
+        }
+        if !started {
+            // `SystemOutputCapture` already logged once; microphone-only continues.
+        }
+    }
+
+    private func restartSystemOutputAfterOutputDeviceChange() {
+        guard settings.includeRemoteCallAudio, isRunning else { return }
+        systemOutputRestartTask?.cancel()
+        systemOutputRestartTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self, self.isRunning, self.settings.includeRemoteCallAudio else { return }
+            let format = self.engine.inputNode.outputFormat(forBus: 0)
+            guard format.sampleRate > 0 else { return }
+            self.systemOutput.setMixingEnabled(false)
+            self.systemOutput.stop()
+            self.startSystemOutputCapture(format: format)
+            self.systemOutput.setMixingEnabled(self.settings.includeRemoteCallAudio)
+        }
     }
 
     /// Polls for call apps. A notification would be tidier, but there is no one
@@ -264,7 +330,8 @@ final class AmbientListenSession {
     }
 
     private func applyCallState(_ inCall: Bool) {
-        guard settings.pauseDuringCalls else { return }
+        // 通話相手の声も録る設定なら、通話中こそ録る（2026-12-08 本人）。
+        guard settings.pauseDuringCalls, !settings.includeRemoteCallAudio else { return }
         switch (inCall, phase) {
         case (true, .listening), (true, .stalled):
             writer.setMuted(true)

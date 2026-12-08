@@ -922,6 +922,8 @@
 "settings.earshot.enabled.help" = "默认关闭。与语音回答是两个独立开关，可只开其一。";
 "settings.earshot.pauseCalls" = "通话时暂停";
 "settings.earshot.pauseCalls.help" = "当 Zoom / Teams / FaceTime / Webex / Skype 正在运行时停止录制。对方并未同意被录音。";
+"settings.earshot.includeRemoteCallAudio" = "同时录制通话播放的声音";
+"settings.earshot.includeRemoteCallAudio.help" = "启用旁听时，会把本机播放的声音（Meet、Zoom 等）与麦克风混入同一 WAV。需要“系统音频录制”权限；若被拒绝，仅保留麦克风。";
 
 "settings.search.placeholder" = "搜索设置";
 "settings.search.noResults" = "没有匹配的设置类别";
