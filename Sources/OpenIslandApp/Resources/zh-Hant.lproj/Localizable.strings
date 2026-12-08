@@ -1055,3 +1055,5 @@
 "island.header.openMitamaRecordingFailed" = "無法開啟 mitama。請開啟 mitama 並選擇語音與錄音。";
 
 "settings.mitama.recording.help" = "錄音由 mitama App 完成。";
+"settings.earshot.includeRemoteCallAudio" = "同時錄製通話播放的聲音";
+"settings.earshot.includeRemoteCallAudio.help" = "啟用旁聽時，會把本機播放的聲音（Meet、Zoom 等）與麥克風混入同一 WAV。需要「系統音訊錄製」權限；若被拒絕，僅保留麥克風。";
