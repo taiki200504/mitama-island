@@ -124,6 +124,8 @@ cat > "$bundle_dir/Contents/Info.plist" <<EOF
     <string>Movement mode disconnects and restores only your paired OpenComm2 on this Mac.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Open Island uses the microphone in two ways. Held shortcut: it hears a spoken yes or no for a request an agent is waiting on, recognized on this Mac and not saved. Earshot, which is off until you turn it on in Settings: it keeps the microphone open and writes what it hears to files on this Mac, which are transcribed locally and deleted on a timer. Nothing is sent from the app. 声で mitama に頼むときは、ボタンを押している間だけ聞き、音は保存しません。</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>When earshot is on and you choose to record call audio, Open Island mixes what this Mac plays (Meet, Zoom, and similar) into the same local earshot files. 聞き書きで通話相手の声も録るとき、この Mac の再生音を同じファイルに混ぜます。</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>話した日本語を、この Mac の中だけで文字にします（待っている確認への声の返事と、mitama への声の依頼）。音は保存も送信もしません。</string>
     <key>NSCalendarsFullAccessUsageDescription</key>

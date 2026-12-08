@@ -95,6 +95,8 @@ cat > "$plist_path" <<EOF
     <string>Open Island needs automation access to focus Terminal and iTerm sessions for jump-back.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Dev build: the microphone is used for spoken answers and, when earshot is switched on, for recording to local files.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Dev build: when earshot records call audio, this Mac's played sound (Meet, Zoom, and similar) is mixed into the same local files.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Dev build: speech is recognized on this Mac so a waiting request can be answered out loud.</string>
     <key>NSHighResolutionCapable</key>

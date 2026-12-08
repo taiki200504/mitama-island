@@ -55,6 +55,12 @@ final class AmbientListenSettings: PreferenceGroup {
         set { write(\.pauseDuringCalls, Keys.pauseDuringCalls, newValue) }
     }
 
+    /// Mixes Mac system output (call audio in headphones) into the same earshot WAVs.
+    var includeRemoteCallAudio: Bool {
+        get { read(\.includeRemoteCallAudio, Keys.includeRemoteCallAudio, true) }
+        set { write(\.includeRemoteCallAudio, Keys.includeRemoteCallAudio, newValue) }
+    }
+
     private static func clampSilence(_ seconds: Double) -> Double {
         min(max(seconds, Defaults.minimumSilenceSeconds), Defaults.maximumSilenceSeconds)
     }
@@ -80,5 +86,6 @@ extension AmbientListenSettings {
         static let silenceToClose = "ambientListen.silenceToCloseSeconds"
         static let maximumMinutes = "ambientListen.maximumMinutes"
         static let pauseDuringCalls = "ambientListen.pauseDuringCalls"
+        static let includeRemoteCallAudio = "ambientListen.includeRemoteCallAudio"
     }
 }

@@ -34,6 +34,10 @@ let package = Package(
         .target(
             name: "OpenIslandCore"
         ),
+        .target(
+            name: "OpenIslandSystemAudioAtomics",
+            publicHeadersPath: "include"
+        ),
         .executableTarget(
             name: "OpenIslandHooks",
             dependencies: ["OpenIslandCore"]
@@ -46,6 +50,7 @@ let package = Package(
             name: "OpenIslandApp",
             dependencies: [
                 "OpenIslandCore",
+                "OpenIslandSystemAudioAtomics",
                 .product(name: "MarkdownUI", package: "swift-markdown-ui"),
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
@@ -64,7 +69,7 @@ let package = Package(
         ),
         .testTarget(
             name: "OpenIslandAppTests",
-            dependencies: ["OpenIslandApp", "OpenIslandCore"]
+            dependencies: ["OpenIslandApp", "OpenIslandCore", "OpenIslandSystemAudioAtomics"]
         ),
     ]
 )

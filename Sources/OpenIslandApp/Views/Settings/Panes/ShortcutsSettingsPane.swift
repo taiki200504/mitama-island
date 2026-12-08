@@ -323,6 +323,17 @@ struct ShortcutsSettingsPane: View {
                         set: { earshot.pauseDuringCalls = $0 }
                     )
                 )
+                SettingsToggleRow(
+                    title: lang.t("settings.earshot.includeRemoteCallAudio"),
+                    help: lang.t("settings.earshot.includeRemoteCallAudio.help"),
+                    isOn: Binding(
+                        get: { earshot.includeRemoteCallAudio },
+                        set: {
+                            earshot.includeRemoteCallAudio = $0
+                            model.earshot.restartCaptureIfRunning()
+                        }
+                    )
+                )
             }
         } header: {
             Text(lang.t("settings.earshot.section"))

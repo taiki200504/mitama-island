@@ -922,6 +922,8 @@
 "settings.earshot.enabled.help" = "Off by default. Separate from voice answers: you can have one without the other.";
 "settings.earshot.pauseCalls" = "Pause during calls";
 "settings.earshot.pauseCalls.help" = "Stops while Zoom, Teams, FaceTime, Webex, or Skype is running. The other side never agreed to this.";
+"settings.earshot.includeRemoteCallAudio" = "Record call audio from speakers";
+"settings.earshot.includeRemoteCallAudio.help" = "When earshot is on, also mixes what this Mac plays (Meet, Zoom, and similar) into the same local WAV files. Needs System Audio Recording permission; if denied, only the microphone is kept.";
 
 "settings.search.placeholder" = "Search settings";
 "settings.search.noResults" = "No matching settings categories";
