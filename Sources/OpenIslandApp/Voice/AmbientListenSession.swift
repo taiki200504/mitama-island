@@ -313,6 +313,21 @@ final class AmbientListenSession {
         now.timeIntervalSince(lastBufferAt) >= threshold
     }
 
+    /// After a failed restart the switch stays on, and capture is retried once
+    /// the stall has lasted `retryAfterStall`. A single attempt left Bluetooth
+    /// headsets (OpenComm2, 16 kHz) stuck in `.stalled` until someone flipped
+    /// the switch (2026-11-18).
+    nonisolated static func shouldAttemptInputRecovery(
+        now: Date,
+        lastRestartAt: Date?,
+        recoveryAttempted: Bool,
+        retryAfterStall: TimeInterval = 60
+    ) -> Bool {
+        if !recoveryAttempted { return true }
+        guard let lastRestartAt else { return true }
+        return now.timeIntervalSince(lastRestartAt) >= retryAfterStall
+    }
+
     private func checkInputHealth(now: Date) {
         guard phase == .listening || phase == .stalled else { return }
         if !Self.isInputStalled(now: now, lastBufferAt: max(writer.lastBufferAt, captureStartedAt)) {
@@ -320,7 +335,7 @@ final class AmbientListenSession {
                 recoveryAttempted = false
                 phase = .listening
             }
-        } else if !recoveryAttempted {
+        } else if Self.shouldAttemptInputRecovery(now: now, lastRestartAt: lastRestartAt, recoveryAttempted: recoveryAttempted) {
             guard lastRestartAt.map({ now.timeIntervalSince($0) >= 5 }) ?? true else { return }
             recoveryAttempted = true
             restartCapture(now: now)
