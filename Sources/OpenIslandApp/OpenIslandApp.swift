@@ -49,6 +49,13 @@ final class OpenIslandAppDelegate: NSObject, NSApplicationDelegate {
                 earshotDeviceReporter = reporter
                 reporter.start()
 
+                // Meeting auto-capture. Same rule as earshot: never during a
+                // harness run.
+                let appModel = model
+                model.meetingSignals.calendarNow = { [weak appModel] in appModel?.currentMeetingCalendarEntry }
+                model.meetingCapture.onNotice = { [weak appModel] text in appModel?.present(notice: text) }
+                model.meetingCapture.start()
+
                 let controller = StatusItemController(model: model)
                 statusItemController = controller
                 model.onShowsMenuBarIconChanged = { [weak controller] isOn in
@@ -124,6 +131,8 @@ final class OpenIslandAppDelegate: NSObject, NSApplicationDelegate {
         // A snapshot never acquires a sleep assertion. The durable marker may belong to the running app.
         guard !harnessLaunchConfiguration.isNoninteractiveSnapshot else { return .terminateNow }
         Task { @MainActor in
+            // A meeting in progress is handed off before the app exits.
+            await model.meetingCapture.endForQuit()
             model.isStoppingKeepAwake = true
             model.keepAwakeTimer.invalidate()
             model.keepAwake.apply(.release(.disabled))
