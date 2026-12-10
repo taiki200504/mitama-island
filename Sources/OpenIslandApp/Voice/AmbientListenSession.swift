@@ -72,6 +72,9 @@ final class AmbientListenSession {
     private let systemOutput = SystemOutputCapture()
     private var systemOutputRestartTask: Task<Void, Never>?
     private var callWatch: Task<Void, Never>?
+    /// True while a meeting is being recorded (MeetingCaptureCoordinator). Earshot
+    /// does not start or resume then, so the microphone is not recorded twice.
+    @ObservationIgnored var meetingRecordingActive: @MainActor () -> Bool = { false }
 
     init(settings: AmbientListenSettings, directory: URL? = nil) {
         self.settings = settings
@@ -93,11 +96,14 @@ final class AmbientListenSession {
 
     var isRunning: Bool { phase == .listening || phase == .pausedForCall || phase == .stalled }
 
+    /// Writing microphone audio right now. Paused for a call is not capturing.
+    var isCapturing: Bool { phase == .listening || phase == .stalled }
+
     /// Turns listening on. Does nothing while the switch is off, so the caller
     /// can call this on launch without checking first.
     func start() {
         guard settings.isEnabled, !travelSuspended else { return }
-        guard !isRunning else { return }
+        guard !isRunning, !meetingRecordingActive() else { return }
 
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized:
@@ -353,7 +359,7 @@ final class AmbientListenSession {
             writer.close()
             phase = .pausedForCall
             Self.logger.notice("paused: call app running")
-        case (false, .pausedForCall):
+        case (false, .pausedForCall) where !meetingRecordingActive():
             writer.setMuted(false)
             phase = .listening
             Self.logger.notice("resumed: call ended")
