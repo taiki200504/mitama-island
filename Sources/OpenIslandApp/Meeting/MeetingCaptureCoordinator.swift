@@ -238,6 +238,9 @@ final class MeetingCaptureCoordinator {
     private func finish(reason: MeetingEndReason) async {
         guard let recording = active else { return }
         active = nil
+        // Handing off now: the island must not offer 捨てる, which can no longer
+        // stop this recording. Set in the same main-actor turn as `active`.
+        phase = .idle
         _ = await recording.startTask.value
         let result = await recording.recorder.stop()
         let endedAt = Date()

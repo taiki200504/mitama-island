@@ -166,6 +166,45 @@ import Testing
         #expect(detector.activeMeeting != nil)
     }
 
+    @Test("Without per-process mic info, a calendar-only meeting ends at its scheduled end plus grace")
+    func calendarEndsOnSchedule() {
+        var detector = MeetingDetector()
+        let entry = MeetingCalendarEntry(title: "Call", startsAt: at(-60), endsAt: at(1800))
+        _ = detector.ingest(MeetingSignals(micInUse: true, calendarNow: entry, at: t0))
+        // Another app keeps the mic busy; nothing says who it is.
+        #expect(detector.ingest(MeetingSignals(micInUse: true, at: at(1859))).isEmpty)
+        let events = detector.ingest(MeetingSignals(micInUse: true, at: at(1860)))
+        guard case let .meetingEnded(_, reason)? = events.first else {
+            Issue.record("expected meetingEnded, got \(events)")
+            return
+        }
+        #expect(reason == .scheduledEnd)
+    }
+
+    @Test("With per-process mic info, a calendar-only meeting is not ended by its schedule")
+    func calendarScheduleIgnoredWhenClientsKnown() {
+        var detector = MeetingDetector()
+        let entry = MeetingCalendarEntry(title: "Call", startsAt: at(-60), endsAt: at(1800))
+        _ = detector.ingest(MeetingSignals(micInUse: true, micClients: ["com.apple.Safari"], calendarNow: entry, at: t0))
+        #expect(detector.ingest(MeetingSignals(micInUse: true, micClients: ["com.apple.Safari"], at: at(3600))).isEmpty)
+        #expect(detector.activeMeeting != nil)
+    }
+
+    @Test("No meeting is recorded longer than the maximum, even if the mic never goes idle")
+    func maxDurationEndsTheMeeting() {
+        var detector = MeetingDetector()
+        _ = detector.ingest(MeetingSignals(micInUse: true, runningApps: [zoom], at: t0))
+        let limit = MeetingDetector.maxRecordingDuration
+        #expect(limit == 4 * 60 * 60)
+        #expect(detector.ingest(MeetingSignals(micInUse: true, runningApps: [zoom], at: at(limit - 5))).isEmpty)
+        let events = detector.ingest(MeetingSignals(micInUse: true, runningApps: [zoom], at: at(limit)))
+        guard case let .meetingEnded(_, reason)? = events.first else {
+            Issue.record("expected meetingEnded, got \(events)")
+            return
+        }
+        #expect(reason == .timeLimit)
+    }
+
     @Test("The do-not-record list skips a meeting once and never starts it")
     func doNotRecord() {
         var detector = MeetingDetector(doNotRecord: ["FaceTime"])

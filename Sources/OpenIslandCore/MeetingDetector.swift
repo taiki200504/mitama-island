@@ -111,6 +111,11 @@ public enum MeetingEndReason: String, Codable, Sendable {
     case micIdle = "mic_idle"
     case appClosed = "app_closed"
     case userStopped = "user_stopped"
+    /// A calendar-only meeting whose scheduled end (plus grace) has passed, when
+    /// the OS cannot say which process holds the mic.
+    case scheduledEnd = "scheduled_end"
+    /// The recording reached `MeetingDetector.maxRecordingDuration`.
+    case timeLimit = "time_limit"
 }
 
 /// The meeting as the detector understood it when it started.
@@ -187,6 +192,9 @@ public struct KnownMeetingApp: Equatable, Sendable {
 /// does not start recording halfway through.
 public struct MeetingDetector: Sendable {
     public static let defaultMicIdleGrace: TimeInterval = 60
+    /// No single recording runs longer than this, even if the mic never goes
+    /// idle (another app keeps it open, or the OS cannot tell who holds it).
+    public static let maxRecordingDuration: TimeInterval = 4 * 60 * 60
 
     public static let knownApps: [KnownMeetingApp] = [
         KnownMeetingApp(displayName: "Zoom", bundleIDs: ["us.zoom.xos"], processNames: ["zoom.us"]),
@@ -324,6 +332,14 @@ public struct MeetingDetector: Sendable {
     private func endReason(_ context: MeetingContext, lastMicAt: Date, signals: MeetingSignals) -> MeetingEndReason? {
         if Self.appHasQuit(context, signals: signals) { return .appClosed }
         if !signals.micInUse, signals.at.timeIntervalSince(lastMicAt) >= micIdleGrace { return .micIdle }
+        // Without per-process mic info, another app's mic use can keep the
+        // mic "in use" forever, so a calendar-only meeting also ends at its
+        // scheduled end (plus the same grace as mic idle).
+        if signals.micClients.isEmpty, let calendar = context.calendar, context.source == .calendar,
+           signals.at.timeIntervalSince(calendar.endsAt) >= micIdleGrace {
+            return .scheduledEnd
+        }
+        if signals.at.timeIntervalSince(context.startedAt) >= Self.maxRecordingDuration { return .timeLimit }
         return nil
     }
 

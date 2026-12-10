@@ -99,6 +99,34 @@ import Testing
         #expect(written.files.sys == nil)
     }
 
+    @Test("Delivery is owner-only: inbox, staging, audio and manifest, and an old inbox is tightened")
+    func deliverPermissions() throws {
+        let root = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = root.appendingPathComponent("inbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: inbox.path)
+        let recording = root.appendingPathComponent("rec", isDirectory: true)
+        try FileManager.default.createDirectory(at: recording, withIntermediateDirectories: true)
+        try Data("mic".utf8).write(to: recording.appendingPathComponent("p.mic.m4a"))
+        let manifest = MeetingManifest(
+            id: "p", context: context, endedAt: start, endReason: .appClosed, scope: .personal,
+            files: .init(mic: "p.mic.m4a", sys: nil), recordingDir: recording.path
+        )
+
+        let delivered = try MeetingInbox.deliver(manifest: manifest, from: recording, to: inbox)
+
+        func mode(_ url: URL) throws -> Int {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            return (attributes[.posixPermissions] as? NSNumber)?.intValue ?? -1
+        }
+        #expect(try mode(inbox) == 0o700)
+        #expect(try mode(delivered) == 0o700)
+        #expect(try mode(delivered.appendingPathComponent("p.mic.m4a")) == 0o600)
+        #expect(try mode(delivered.appendingPathComponent("manifest.json")) == 0o600)
+        #expect(try mode(recording.appendingPathComponent("manifest.json")) == 0o600)
+    }
+
     @Test("A second delivery with the same id does not overwrite the first")
     func deliverCollision() throws {
         let root = try temporaryDirectory()
