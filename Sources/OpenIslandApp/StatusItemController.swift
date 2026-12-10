@@ -153,6 +153,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             case .stopAmbientListen:
                 addItem(model.lang.t("statusItem.stopAmbientListen"), to: menu) { [weak model] in
                     guard let model else { return }
+                    model.settings.ambientListen.markLocalListenChange()
                     model.settings.ambientListen.isEnabled = false
                     model.earshot.settingsChanged()
                 }

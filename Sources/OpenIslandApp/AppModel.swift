@@ -833,6 +833,7 @@ final class AppModel {
             mitamaAppInstalled: recordingAppURL != nil
         ) {
         case .stop:
+            settings.ambientListen.markLocalListenChange()
             settings.ambientListen.isEnabled = false
             earshot.settingsChanged()
         case .showMitamaGuidance:
