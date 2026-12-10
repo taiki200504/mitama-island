@@ -192,12 +192,15 @@ public enum MeetingInbox {
             .filter { fileManager.fileExists(atPath: recordingDirectory.appendingPathComponent($0).path) }
         guard !audio.isEmpty else { throw DeliveryError.nothingRecorded }
 
-        try fileManager.createDirectory(at: inbox, withIntermediateDirectories: true)
+        // The audio holds the other people's voices too: owner-only everywhere.
+        // An inbox made before this rule is tightened on every hand-off.
+        try fileManager.createDirectory(at: inbox, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox.path)
         let staging = inbox.appendingPathComponent(".\(manifest.id).partial", isDirectory: true)
         if fileManager.fileExists(atPath: staging.path) {
             try fileManager.removeItem(at: staging)
         }
-        try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 
         // Move, not copy: the audio of a meeting with other people in it
         // should exist in one place, under mitama-os's retention rules.
@@ -210,6 +213,7 @@ public enum MeetingInbox {
                 try fileManager.copyItem(at: source, to: destination)
                 try? fileManager.removeItem(at: source)
             }
+            try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
         }
 
         var delivered = manifest
@@ -218,9 +222,9 @@ public enum MeetingInbox {
             sys: manifest.files.sys.flatMap { audio.contains($0) ? $0 : nil }
         )
         let data = try MeetingManifest.encoder().encode(delivered)
-        try data.write(to: staging.appendingPathComponent(MeetingRecordingLayout.manifestFileName), options: .atomic)
+        try writeOwnerOnly(data, to: staging.appendingPathComponent(MeetingRecordingLayout.manifestFileName), fileManager: fileManager)
         // The island keeps its own copy, so the summary view knows the title.
-        try data.write(to: recordingDirectory.appendingPathComponent(MeetingRecordingLayout.manifestFileName), options: .atomic)
+        try writeOwnerOnly(data, to: recordingDirectory.appendingPathComponent(MeetingRecordingLayout.manifestFileName), fileManager: fileManager)
 
         var final = inbox.appendingPathComponent(manifest.id, isDirectory: true)
         var suffix = 2
@@ -230,6 +234,13 @@ public enum MeetingInbox {
         }
         try fileManager.moveItem(at: staging, to: final)
         return final
+    }
+
+    /// Atomic write, then owner-only. The temporary file sits in a 0700 folder,
+    /// so it is not readable by others even for the moment before the chmod.
+    private static func writeOwnerOnly(_ data: Data, to url: URL, fileManager: FileManager) throws {
+        try data.write(to: url, options: .atomic)
+        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
 

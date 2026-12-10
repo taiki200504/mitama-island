@@ -30,6 +30,32 @@ private final class FakeRecorder: MeetingRecorder {
 }
 
 @MainActor
+private final class GatedRecorder: MeetingRecorder {
+    var started = false
+    var stopping = false
+    var micURL: URL?
+    private var gate: CheckedContinuation<Void, Never>?
+
+    func start(context: MeetingContext, micURL: URL, systemURL: URL) async throws {
+        started = true
+        self.micURL = micURL
+        try Data("mic".utf8).write(to: micURL)
+    }
+
+    /// Holds the hand-off open until `release()`.
+    func stop() async -> MeetingRecordingResult {
+        stopping = true
+        await withCheckedContinuation { gate = $0 }
+        return MeetingRecordingResult(micRecorded: true, systemRecorded: false)
+    }
+
+    func release() {
+        gate?.resume()
+        gate = nil
+    }
+}
+
+@MainActor
 struct MeetingCaptureCoordinatorTests {
     private let zoom = MeetingSignals.RunningApp(bundleID: "us.zoom.xos", name: "zoom.us")
 
@@ -196,5 +222,30 @@ struct MeetingCaptureCoordinatorTests {
         coordinator.tick(now: Date())
         #expect(coordinator.phase == .idle)
         #expect(!recorder.started)
+    }
+
+    @Test("A discard pressed while the hand-off is under way does not lose the recording")
+    func discardDuringHandOffDoesNotLoseIt() async throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let source = ScriptedSignalSource()
+        let recorder = GatedRecorder()
+        let coordinator = MeetingCaptureCoordinator(settings: makeSettings(), source: source, makeRecorder: { recorder }, home: home)
+        let start = Date()
+
+        source.next = MeetingSignals(micInUse: true, runningApps: [zoom], at: start)
+        coordinator.tick(now: start)
+        await waitUntil { recorder.started }
+
+        coordinator.stopRecording()
+        await waitUntil { recorder.stopping }
+        // The hand-off has begun: the island no longer offers 捨てる.
+        #expect(!coordinator.phase.isRecording)
+
+        coordinator.discardRecording()
+        recorder.release()
+        let inbox = home.appendingPathComponent(".mitama/meetings/inbox", isDirectory: true)
+        await waitUntil { (try? FileManager.default.contentsOfDirectory(atPath: inbox.path))?.count == 1 }
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: inbox.path))?.count == 1)
     }
 }
