@@ -105,6 +105,47 @@ struct PaseoQuestionTests {
         #expect(coordinator.requests["native-session"] != nil)
     }
 
+    @Test func authenticatesOnlyTheLocalPaseoEndpoint() throws {
+        let client = PaseoMCPClient()
+        let authenticated = try client.makeRequest("list_pending_permissions", arguments: .object([:]), id: "1") {
+            "test-token"
+        }
+        #expect(authenticated.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        let legacy = try client.makeRequest("list_pending_permissions", arguments: .object([:]), id: "2") { nil }
+        #expect(legacy.value(forHTTPHeaderField: "Authorization") == nil)
+
+        let custom = PaseoMCPClient(endpoint: try #require(URL(string: "http://127.0.0.1:6768/mcp/agents")))
+        let otherEndpoint = try custom.makeRequest("list_pending_permissions", arguments: .object([:]), id: "3") {
+            Issue.record("A custom endpoint must never read the local Paseo credential")
+            return "test-token"
+        }
+        #expect(otherEndpoint.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test func readsOnlyPrivateCredentialsForTheMatchingDaemonAndPicksUpRotation() throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: home, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: home) }
+
+        let lock = home.appendingPathComponent("paseo.pid")
+        let credential = home.appendingPathComponent("local-credential")
+        let first = String(repeating: "a", count: 43)
+        let second = String(repeating: "b", count: 43)
+        try #"{"listen":"127.0.0.1:6767"}"#.write(to: lock, atomically: true, encoding: .utf8)
+        try (first + "\n").write(to: credential, atomically: true, encoding: .utf8)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: credential.path)
+        #expect(PaseoMCPClient.localCredential(home: home) == nil)
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: credential.path)
+        #expect(PaseoMCPClient.localCredential(home: home) == first)
+        try second.write(to: credential, atomically: false, encoding: .utf8)
+        #expect(PaseoMCPClient.localCredential(home: home) == second)
+
+        try #"{"listen":"127.0.0.1:7676"}"#.write(to: lock, atomically: true, encoding: .utf8)
+        #expect(PaseoMCPClient.localCredential(home: home) == nil)
+    }
+
     @Test func decodesJSONAndSSEAndRejectsErrors() throws {
         let json = #"{"jsonrpc":"2.0","id":"123","result":{"structuredContent":{"agents":[]}}}"#
         let expected = try paseoFixture(#"{"agents":[]}"#)
