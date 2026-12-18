@@ -92,6 +92,11 @@ MITAMA_ISLAND_VERSION=2.27.0 zsh scripts/package-mitama-island.sh
 Set `MITAMA_ISLAND_INSTALL=false` to build without replacing the installed
 copy at `/Applications/Mitama Island.app`.
 
+Island uses Paseo's local CLI credential, when present, to show and answer
+pending requests on the same Mac. Paseo writes it to the default
+`~/.paseo` directory at startup. Island checks that Paseo published the local
+port it is connecting to and picks up credential rotation on the next request.
+
 ## Dev Quick Launch
 
 `zsh scripts/launch-dev-app.sh` rebuilds `~/Applications/Open Island Dev.app`

@@ -15,6 +15,7 @@ public struct PaseoQuestion: Equatable, Sendable {
 public enum PaseoQuestionError: Error { case invalidResponse, invalidAnswer, expired, sending }
 
 public struct PaseoMCPClient: Sendable {
+    private static let localEndpoint = URL(string: "http://127.0.0.1:6767/mcp/agents")!
     public var endpoint: URL
     public init(endpoint: URL = URL(string: "http://127.0.0.1:6767/mcp/agents")!) {
         self.endpoint = endpoint
@@ -26,23 +27,68 @@ public struct PaseoMCPClient: Sendable {
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 10
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: RefuseRedirects(), delegateQueue: nil)
     }()
 
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+    }
+
     public func call(_ name: String, arguments: ClaudeHookJSONValue) async throws -> ClaudeHookJSONValue {
+        let id = UUID().uuidString
+        let request = try makeRequest(name, arguments: arguments, id: id) {
+            Self.localCredential()
+        }
+        let (data, response) = try await Self.session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PaseoQuestionError.invalidResponse }
+        return try Self.decode(data, id: id)
+    }
+
+    func makeRequest(
+        _ name: String, arguments: ClaudeHookJSONValue, id: String, token: () -> String?
+    ) throws -> URLRequest {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = name == "respond_to_permission" ? 10 : 5
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        let id = UUID().uuidString
+        if endpoint == Self.localEndpoint, let bearer = token() {
+            request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        }
         request.httpBody = try JSONEncoder().encode(ClaudeHookJSONValue.object([
             "jsonrpc": .string("2.0"), "id": .string(id), "method": .string("tools/call"),
             "params": .object(["name": .string(name), "arguments": arguments])
         ]))
-        let (data, response) = try await Self.session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw PaseoQuestionError.invalidResponse }
-        return try Self.decode(data, id: id)
+        return request
+    }
+
+    static func localCredential(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".paseo")
+    ) -> String? {
+        // Paseo rotates this credential when the daemon restarts. Match its
+        // published local endpoint before using the same credential as its CLI.
+        let lockURL = home.appendingPathComponent("paseo.pid")
+        guard let lock = try? Data(contentsOf: lockURL),
+              let daemon = try? JSONSerialization.jsonObject(with: lock) as? [String: Any],
+              let listen = daemon["listen"] as? String,
+              ["127.0.0.1:6767", "localhost:6767", "tcp://127.0.0.1:6767"].contains(listen) else { return nil }
+
+        let credentialURL = home.appendingPathComponent("local-credential")
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: credentialURL.path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              attributes[.ownerAccountID] as? Int == Int(getuid()),
+              attributes[.posixPermissions] as? Int == 0o600,
+              let size = attributes[.size] as? Int, (43...45).contains(size),
+              let contents = try? String(contentsOf: credentialURL, encoding: .utf8) else { return nil }
+
+        let token = contents.trimmingCharacters(in: .newlines)
+        return token.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) == nil ? nil : token
     }
 
     public static func decode(_ data: Data, id: String? = nil) throws -> ClaudeHookJSONValue {
