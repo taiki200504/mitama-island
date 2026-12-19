@@ -63,6 +63,9 @@ struct NotificationFilterTests {
     func matchingIgnoresCase() {
         let target = session(id: "a", directory: "/Users/Me/Scratch")
         #expect(SilenceRule(field: .workingDirectory, match: .contains, pattern: "scratch").matches(target))
+        #expect(SilenceRule(field: .workingDirectory, match: .prefix, pattern: "/users/me").matches(target))
+        #expect(SilenceRule(field: .workingDirectory, match: .equals, pattern: "/USERS/ME/SCRATCH").matches(target))
+        #expect(!SilenceRule(field: .workingDirectory, match: .prefix, pattern: "/users/me/scratch/more").matches(target))
     }
 
     /// An empty pattern would hide everything.

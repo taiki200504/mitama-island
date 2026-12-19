@@ -4765,7 +4765,8 @@ final class AppModel {
         let now = Date.now
         // Silenced sessions drop out here rather than at the view, so they are
         // also absent from the counts, the notification surfaces and the sound.
-        let visibleSessions = state.sessions.filter { !settings.notificationFilters.isSilenced($0) && !delegatedIDs.contains($0.id) }
+        let isSilenced = settings.notificationFilters.silenceMatcher()
+        let visibleSessions = state.sessions.filter { !isSilenced($0) && !delegatedIDs.contains($0.id) }
         let rankedSessions = visibleSessions.sorted { lhs, rhs in
             let lhsScore = displayPriority(for: lhs, now: now)
             let rhsScore = displayPriority(for: rhs, now: now)
