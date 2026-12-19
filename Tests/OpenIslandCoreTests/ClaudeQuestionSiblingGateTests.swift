@@ -34,6 +34,29 @@ struct ClaudeQuestionSiblingGateTests {
     }
 
     @Test
+    func questionBeforeToolInLargeNoisyTailReturnsTrue() throws {
+        let noise = String(repeating: "{\"type\":\"user\",\"message\":{\"content\":\"AskUserQuestion is mentioned here\"}}\n", count: 20_000)
+        let url = try writeTranscript(noise + """
+        {"type":"assistant","message":{"id":"msg_9","content":[{"type":"tool_use","id":"toolu_question","name":"AskUserQuestion"}]}}
+        {"type":"user","message":{"content":"unrelated"}}
+        {"type":"assistant","message":{"id":"msg_9","content":[{"type":"tool_use","id":"toolu_bash","name":"Bash"}]}}
+        """)
+
+        #expect(ClaudeQuestionSiblingGate.hasSiblingQuestion(transcriptPath: url.path, toolUseID: "toolu_bash"))
+        #expect(!ClaudeQuestionSiblingGate.hasSiblingQuestion(transcriptPath: url.path, toolUseID: "toolu_other"))
+    }
+
+    @Test
+    func toolOutsideTailWindowReturnsFalse() throws {
+        let filler = String(repeating: "{\"type\":\"user\",\"message\":{\"content\":\"filler\"}}\n", count: 30_000)
+        let url = try writeTranscript("""
+        {"type":"assistant","message":{"id":"msg_1","content":[{"type":"tool_use","id":"toolu_bash","name":"Bash"},{"type":"tool_use","id":"toolu_question","name":"AskUserQuestion"}]}}
+        """ + "\n" + filler)
+
+        #expect(!ClaudeQuestionSiblingGate.hasSiblingQuestion(transcriptPath: url.path, toolUseID: "toolu_bash"))
+    }
+
+    @Test
     func missingFileReturnsFalse() {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

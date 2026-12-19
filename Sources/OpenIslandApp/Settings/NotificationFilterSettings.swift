@@ -52,12 +52,13 @@ struct SilenceRule: Codable, Equatable, Identifiable, Sendable {
         guard !pattern.isEmpty, let subject = subject(of: session), !subject.isEmpty else {
             return false
         }
-        let haystack = subject.lowercased()
-        let needle = pattern.lowercased()
+        // Runs for every session each time the island re-ranks, and first
+        // prompts can be tens of KB: prefix/equals compare in place instead of
+        // lowercasing the whole subject (anchored search stops at the prefix).
         switch match {
-        case .prefix:   return haystack.hasPrefix(needle)
-        case .contains: return haystack.contains(needle)
-        case .equals:   return haystack == needle
+        case .prefix:   return subject.range(of: pattern, options: [.anchored, .caseInsensitive]) != nil
+        case .contains: return subject.lowercased().contains(pattern.lowercased())
+        case .equals:   return subject.caseInsensitiveCompare(pattern) == .orderedSame
         }
     }
 
@@ -225,7 +226,14 @@ final class NotificationFilterSettings: PreferenceGroup {
     }
 
     func isSilenced(_ session: AgentSession) -> Bool {
-        activeRules.contains { $0.matches(session) }
+        silenceMatcher()(session)
+    }
+
+    /// Reads the rules once (custom rules are JSON-decoded from preferences on
+    /// every access) for callers that test many sessions in a row.
+    func silenceMatcher() -> (AgentSession) -> Bool {
+        let rules = activeRules
+        return { session in rules.contains { $0.matches(session) } }
     }
 
     /// How many of the given sessions a candidate pattern would hide, for the
