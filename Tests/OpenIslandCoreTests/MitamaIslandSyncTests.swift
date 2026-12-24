@@ -105,8 +105,8 @@ struct MitamaIslandSyncTests {
         #expect(content.headline == "会社の件（中身はアプリで）")
     }
 
-    @Test func aPersonalNoticeCarriesItsTitleAsTheHeadline() throws {
-        let urgent = MitamaNotification(id: 1, level: .urgent, title: "ディスク逼迫", body: "", createdAt: t0, domain: "personal")
+    @Test func anUrgentNoticeCarriesItsTitleAsTheHeadline() throws {
+        let urgent = MitamaNotification(id: 1, level: .urgent, title: "ディスク逼迫", body: "", createdAt: t0)
         let content = try #require(IslandPeekBand.content(for: [], mitamaAlerts: [urgent], now: t0))
         #expect(content.subject == .mitamaAlert)
         #expect(content.headline == "ディスク逼迫")
@@ -130,12 +130,5 @@ struct MitamaIslandSyncTests {
         #expect(!task.isCompany)
         #expect(task.islandBody == "架空の本文")
         #expect(task.islandObjective == "架空の実行内容")
-    }
-
-    @Test(arguments: [nil, "business", "unknown-x"] as [String?])
-    func aCompanyOrUnknownNoticeCarriesNoHeadlineInTheClosedBand(domain: String?) throws {
-        let urgent = MitamaNotification(id: 1, level: .urgent, title: "架空の題", body: "", createdAt: t0, domain: domain)
-        let content = try #require(IslandPeekBand.content(for: [], mitamaAlerts: [urgent], now: t0))
-        #expect(content.headline == nil)
     }
 }

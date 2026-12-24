@@ -112,7 +112,8 @@ public enum IslandPeekBand: Sendable {
                 subject: .mitamaAlert,
                 elapsed: elapsed(since: oldest.createdAt, now: now),
                 othersWaiting: othersWaiting,
-                headline: oldest.isCompany ? nil : shortSessionTitle(oldest.title)
+                // 通知表に区分の列は無い。会社の中身は書き込み側（notify.sh）で落とす。
+                headline: shortSessionTitle(oldest.title)
             )
         }
 
