@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import os
@@ -78,6 +79,12 @@ final class MitamaFeedCoordinator {
     @ObservationIgnored private var ambientClient: MitamaAmbientClient?
     @ObservationIgnored private var ambientFetchedAt: Date?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// When the queue was last read successfully. Feeds the on-demand gate.
+    @ObservationIgnored private var lastSuccessAt: Date?
+    @ObservationIgnored private var refreshInFlight = false
+    @ObservationIgnored private var returnObservers: [NSObjectProtocol] = []
+    /// Shown when marking a row read failed, so the row coming back is explained.
+    private(set) var notificationMessage: String?
     @ObservationIgnored private var currentInterval = MitamaFeedCoordinator.pollInterval
     /// Set by `AppModel` when the Watch endpoint is running. Nil is the normal
     /// case — most people never pair a watch.
@@ -125,12 +132,30 @@ final class MitamaFeedCoordinator {
             self.humanTaskClient = MitamaHumanTaskClient(environment: loaded.environment)
             self.ambientClient = MitamaAmbientClient(environment: loaded.environment)
             self.currentInterval = Self.pollInterval
+            self.observeReturns()
 
             while !Task.isCancelled {
                 await self.refresh()
                 try? await Task.sleep(for: .seconds(self.currentInterval))
             }
         }
+    }
+
+    /// Reads again when the Mac wakes or the app comes forward, so the island is
+    /// current the moment someone looks at it instead of up to a minute later.
+    /// Registered once; the coordinator lives as long as the app.
+    private func observeReturns() {
+        guard returnObservers.isEmpty else { return }
+        returnObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { @Sendable [weak self] _ in
+            Task { @MainActor in self?.refreshIfStale(.wake) }
+        })
+        returnObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { @Sendable [weak self] _ in
+            Task { @MainActor in self?.refreshIfStale(.appActivated) }
+        })
     }
 
     func stop() {
@@ -149,6 +174,8 @@ final class MitamaFeedCoordinator {
         learnCard = nil
         jobSummary = nil
         lastJobPollAt = nil
+        lastSuccessAt = nil
+        notificationMessage = nil
     }
 
     /// Counts a finished session towards mitama's measure of how much its owner
@@ -166,16 +193,33 @@ final class MitamaFeedCoordinator {
         Task { await workLog.record(record) }
     }
 
-    func refresh() async {
-        guard let client else { return }
+    /// Reads the queue again because something the owner can see just changed
+    /// (the island opened, the Mac woke, the app came forward). Coalesced by
+    /// `MitamaRefreshGate`, so a burst of those is one read.
+    func refreshIfStale(_ trigger: MitamaRefreshTrigger) {
+        guard isRunning else { return }
+        Task { await refresh(trigger: trigger) }
+    }
+
+    func refresh(trigger: MitamaRefreshTrigger = .loop, now: Date = .now) async {
+        guard MitamaRefreshGate.shouldRefresh(trigger, now: now, lastSuccessAt: lastSuccessAt, inFlight: refreshInFlight),
+              let client else { return }
+        refreshInFlight = true
+        defer { refreshInFlight = false }
+
         if let humanTaskClient {
-            do { humanTasks = try await humanTaskClient.fetchOpen() }
-            catch { humanTaskMessage = "外部からの依頼を取得できませんでした" }
+            do {
+                humanTasks = try await humanTaskClient.fetchOpen()
+                humanTaskMessage = nil
+            } catch {
+                humanTaskMessage = "外部からの依頼を取得できませんでした"
+            }
         }
 
         do {
             let rows = try await client.fetchActionable()
             notifications = Self.presentable(rows, now: .now)
+            lastSuccessAt = now
             for alert in notifications where alert.level == .urgent {
                 watchRelay?.notifyMitamaAlert(alert)
             }
@@ -245,11 +289,28 @@ final class MitamaFeedCoordinator {
         }
     }
 
+    /// Marks one row read — only on the owner's explicit 既読 press, never as a
+    /// side effect of opening the Hub. The row leaves at once; if the write fails
+    /// it comes back after a retry, with a message, instead of vanishing silently
+    /// and reappearing a minute later with no reason.
     func markRead(_ notification: MitamaNotification) {
-        notifications.removeAll { $0.id == notification.id }
-        guard let client else { return }
-        Task {
-            try? await client.markRead(id: notification.id)
+        guard let client, let index = notifications.firstIndex(where: { $0.id == notification.id }) else { return }
+        let removed = notifications.remove(at: index)
+        notificationMessage = nil
+        Task { [weak self] in
+            for attempt in 1...2 {
+                do {
+                    try await client.markRead(id: removed.id)
+                    return
+                } catch {
+                    if attempt == 1 {
+                        try? await Task.sleep(for: .seconds(2))
+                    }
+                }
+            }
+            guard let self else { return }
+            self.notifications.insert(removed, at: min(index, self.notifications.count))
+            self.notificationMessage = "既読にできませんでした。もう一度押してください"
         }
     }
 

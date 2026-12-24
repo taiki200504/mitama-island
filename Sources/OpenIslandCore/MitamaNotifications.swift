@@ -185,8 +185,8 @@ public struct MitamaNotificationClient: Sendable {
         environment.authorized(request)
     }
 
-    /// Unread rows at the levels that ask something of the reader, newest first.
-    public func fetchActionable(limit: Int = 20) async throws -> [MitamaNotification] {
+    /// The unread queue the island shows. Pure so the filter can be tested without a network.
+    public static func actionableURL(environment: MitamaEnvironment, limit: Int = 20) -> URL? {
         let levels = MitamaNotification.Level.actionable.map(\.rawValue).joined(separator: ",")
         var components = URLComponents(
             url: environment.url.appendingPathComponent("rest/v1/mos_notifications"),
@@ -196,13 +196,18 @@ public struct MitamaNotificationClient: Sendable {
             URLQueryItem(name: "select", value: "id,level,title,body,created_at"),
             URLQueryItem(name: "read", value: "eq.false"),
             URLQueryItem(name: "level", value: "in.(\(levels))"),
-            // The island's own remote-answer requests ('island:<id>') must not bounce back onto it.
-            URLQueryItem(name: "or", value: "(source_ref.is.null,source_ref.not.like.island:*)"),
+            // The island's own requests must not bounce back onto it: 'island:<id>' (remote answers) and
+            // 'island-waiting:<id>' (the "still waiting" nudge). `island*` covers both.
+            URLQueryItem(name: "or", value: "(source_ref.is.null,source_ref.not.like.island*)"),
             URLQueryItem(name: "order", value: "created_at.desc"),
             URLQueryItem(name: "limit", value: String(limit)),
         ]
+        return components?.url
+    }
 
-        guard let url = components?.url else {
+    /// Unread rows at the levels that ask something of the reader, newest first.
+    public func fetchActionable(limit: Int = 20) async throws -> [MitamaNotification] {
+        guard let url = Self.actionableURL(environment: environment, limit: limit) else {
             return []
         }
 

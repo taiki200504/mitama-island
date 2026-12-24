@@ -1052,6 +1052,8 @@
 
 "island.peek.approval" = "承認";
 "island.peek.question" = "質問";
+"island.peek.decide" = "決める";
+"island.peek.notice" = "知らせ";
 "island.peek.waitingMinutes" = "%d分待ち";
 "island.peek.moreWaiting" = "ほか%d件待ち";
 

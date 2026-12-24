@@ -73,8 +73,11 @@ enum SAOPeekGauge {
 
     /// The waiting session's short title — only on layouts wide enough to show
     /// it; compact/notched layouts keep agent, kind, and elapsed instead.
+    /// Agent rows carry a session title; mitama rows carry a headline. Either one
+    /// says what is being asked, so the same slot serves both.
     static func sessionTitle(for body: IslandClosedBody) -> String? {
-        peekContent(for: body)?.sessionTitle
+        guard let peek = peekContent(for: body) else { return nil }
+        return peek.sessionTitle ?? peek.headline
     }
 
     static func othersCount(for body: IslandClosedBody) -> Int {
@@ -133,7 +136,9 @@ enum SAOPeekGauge {
         guard let peek = peekContent(for: body) else { return nil }
         switch peek.subject {
         case .mitamaAlert:
-            return "ALERT"
+            return "NOTICE"
+        case .mitamaRequest(let isApproval):
+            return isApproval ? "APP" : "DECIDE"
         case .session(.waitingForApproval):
             return "APP"
         case .session(.waitingForAnswer):
@@ -154,6 +159,8 @@ enum SAOPeekGauge {
         switch peek.subject {
         case .mitamaAlert:
             return urgent.tint
+        case .mitamaRequest(let isApproval):
+            return IslandDesignPalette.Status.tint(for: isApproval ? .waitingForApproval : .waitingForAnswer)
         case .session(let phase):
             return IslandDesignPalette.Status.tint(for: phase)
         }
@@ -172,6 +179,8 @@ enum SAOPeekGauge {
         switch kind {
         case "APP": lang.t("island.peek.approval")
         case "ASK": lang.t("island.peek.question")
+        case "DECIDE": lang.t("island.peek.decide")
+        case "NOTICE": lang.t("island.peek.notice")
         default: kind
         }
     }
@@ -197,7 +206,8 @@ enum SAOPeekGauge {
         if let kind = subjectKind(for: body) {
             switch kind {
             case "APP": parts.append(lang.t("session.approvalNeeded"))
-            case "ASK": parts.append(lang.t("session.answerNeeded"))
+            case "ASK", "DECIDE": parts.append(lang.t("session.answerNeeded"))
+            case "NOTICE": parts.append(lang.t("island.peek.notice"))
             default: parts.append("urgent alert")
             }
         }

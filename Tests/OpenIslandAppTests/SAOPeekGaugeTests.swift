@@ -151,7 +151,14 @@ struct SAOPeekGaugeTests {
         let alertPeek = IslandPeekBand.Content(
             agent: IslandPeekBand.mitamaLabel, subject: .mitamaAlert, elapsed: .justNow, othersWaiting: 0)
         let urgent = IslandClosedBody.urgent(alertPeek)
-        #expect(SAOPeekGauge.subjectKind(for: urgent) == "ALERT")
+        // 固定の英字 ALERT は出さない。知らせは「知らせ」と読める印で出す。
+        #expect(SAOPeekGauge.subjectKind(for: urgent) == "NOTICE")
+
+        let requestPeek = IslandPeekBand.Content(
+            agent: "Grok", subject: .mitamaRequest(isApproval: false), elapsed: .justNow, othersWaiting: 0,
+            headline: "旅程を決める")
+        #expect(SAOPeekGauge.subjectKind(for: .waiting(requestPeek)) == "DECIDE")
+        #expect(SAOPeekGauge.sessionTitle(for: .waiting(requestPeek)) == "旅程を決める")
 
         let event = IslandClosedBody.nextEvent(
             UpcomingCalendarEvent.Band(title: "Standup", startsAt: .now, minutesUntil: 5, othersAhead: 0))

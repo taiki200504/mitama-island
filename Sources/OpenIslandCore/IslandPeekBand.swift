@@ -26,7 +26,10 @@ public enum IslandPeekBand: Sendable {
     /// mitama has already finished and needs a decision.
     public enum Subject: Equatable, Hashable, Sendable {
         case session(SessionPhase)
+        /// mitama の知らせ（緊急の通知）。
         case mitamaAlert
+        /// mitama が本人の返事を待つ依頼。承認（権限待ち）か判断（決める）かで印を分ける。
+        case mitamaRequest(isApproval: Bool)
     }
 
     /// The name mitama's own row carries. Not a tool short name like the
@@ -45,19 +48,24 @@ public enum IslandPeekBand: Sendable {
         /// showing an agent row. Omitted for mitama alerts and calendar bodies
         /// — and on notched layouts, where the view drops it before drawing.
         public let sessionTitle: String?
+        /// What is being asked, in a few words, for mitama rows. Nil when the
+        /// item must not show its title (a company request on the island).
+        public let headline: String?
 
         public init(
             agent: String,
             subject: Subject,
             elapsed: Elapsed,
             othersWaiting: Int,
-            sessionTitle: String? = nil
+            sessionTitle: String? = nil,
+            headline: String? = nil
         ) {
             self.agent = agent
             self.subject = subject
             self.elapsed = elapsed
             self.othersWaiting = othersWaiting
             self.sessionTitle = sessionTitle
+            self.headline = headline
         }
     }
 
@@ -103,7 +111,8 @@ public enum IslandPeekBand: Sendable {
                 agent: mitamaLabel,
                 subject: .mitamaAlert,
                 elapsed: elapsed(since: oldest.createdAt, now: now),
-                othersWaiting: othersWaiting
+                othersWaiting: othersWaiting,
+                headline: shortSessionTitle(oldest.title)
             )
         }
 
@@ -115,6 +124,19 @@ public enum IslandPeekBand: Sendable {
             elapsed: elapsed(since: oldest.updatedAt, now: now),
             othersWaiting: othersWaiting,
             sessionTitle: shortSessionTitle(oldest.title)
+        )
+    }
+
+    /// The band for mitama's own waiting requests: who is asking, what, and for how long.
+    /// Oldest first, as the agent rows do. Nil when nothing is waiting.
+    public static func requestContent(for tasks: [MitamaHumanTask], now: Date = .now) -> Content? {
+        guard let oldest = tasks.min(by: { $0.createdAt < $1.createdAt }) else { return nil }
+        return Content(
+            agent: oldest.originLabel,
+            subject: .mitamaRequest(isApproval: oldest.islandKind == .approval),
+            elapsed: elapsed(since: oldest.createdAt, now: now),
+            othersWaiting: tasks.count - 1,
+            headline: shortSessionTitle(oldest.islandHeadline)
         )
     }
 

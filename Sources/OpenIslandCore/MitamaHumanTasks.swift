@@ -6,14 +6,58 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
     public let body: String?
     public let resumeObjective: String?
     public let createdAt: Date
-    /// grok-relay / dots-relay。古い行や欠けた列は Grok 扱い。
+    /// 依頼の出どころ（grok-relay / dots-relay / codex-relay / approval-relay など）。欠けた行は mitama 扱い。
     public var source: String? = nil
     /// relay(Mac の Paseo) / dots-dispatch(アリス。振り分け役が拾うので島はジョブを積まない)
     public var resumeAgent: String? = nil
-    public var originLabel: String { source == "dots-relay" ? "Dots" : "Grok" }
+    /// business / personal など。business は島に中身を出さない。
+    public var domain: String? = nil
+
+    public var originLabel: String {
+        guard let source else { return "mitama" }
+        return Self.senderNames[source] ?? source
+    }
+
+    /// 承認（権限待ち）か、判断（決める）か。島の印と文言を分ける。
+    public var islandKind: IslandKind {
+        source == "approval-relay" ? .approval : .decision
+    }
+
+    public enum IslandKind: Equatable, Sendable {
+        case decision
+        case approval
+    }
+
+    /// 島に出す見出し。会社の件は中身をアプリで見てもらい、島には件名も出さない。
+    public var islandHeadline: String {
+        isCompany ? Self.companyPlaceholder : title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 島に出す一行。会社の件・空の本文は出さない。
+    public var islandDetail: String? {
+        guard !isCompany, let body else { return nil }
+        let firstLine = body.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let firstLine, !firstLine.isEmpty else { return nil }
+        return firstLine
+    }
+
+    public var isCompany: Bool { domain == "business" }
+
+    static let companyPlaceholder = "会社の件（中身はアプリで）"
+
+    static let senderNames: [String: String] = [
+        "grok-relay": "Grok",
+        "dots-relay": "Dots",
+        "claude-relay": "Claude",
+        "codex-relay": "Codex",
+        "gemini-relay": "Gemini",
+        "opencode-relay": "OpenCode",
+        "cursor-relay": "Cursor",
+        "approval-relay": "Paseo",
+    ]
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, source
+        case id, title, body, source, domain
         case resumeObjective = "resume_objective"
         case resumeAgent = "resume_agent"
         case createdAt = "created_at"
@@ -45,19 +89,23 @@ public struct MitamaHumanTaskClient: Sendable {
         self.transport = transport
     }
 
-    public func fetchOpen() async throws -> [MitamaHumanTask] {
-        let data = try await send(table: "mos_human_tasks", filters: [
-            .init(name: "source", value: "in.(grok-relay,dots-relay)"),
+    /// 開いている判断・承認のすべて。出どころは絞らない（絞ると他の AI の依頼が島から消える）。
+    public static func openTasksURL(environment: MitamaEnvironment) -> URL? {
+        environment.endpoint("mos_human_tasks", queryItems: [
             .init(name: "status", value: "eq.open"),
-            .init(name: "select", value: "id,title,body,resume_objective,created_at,source,resume_agent"),
+            .init(name: "select", value: "id,title,body,resume_objective,created_at,source,resume_agent,domain"),
             .init(name: "order", value: "created_at.asc"),
         ])
+    }
+
+    public func fetchOpen() async throws -> [MitamaHumanTask] {
+        guard let url = Self.openTasksURL(environment: environment) else { throw ClientError.invalidRequest }
+        let data = try await send(url: url)
         return try MitamaNotificationClient(environment: environment)
             .decoder.decode([MitamaHumanTask].self, from: data)
     }
 
-    private func send(table: String, filters: [URLQueryItem] = []) async throws -> Data {
-        guard let url = environment.endpoint(table, queryItems: filters) else { throw ClientError.invalidRequest }
+    private func send(url: URL) async throws -> Data {
         var request = environment.authorized(URLRequest(url: url))
         request.httpMethod = "GET"
         request.timeoutInterval = 30
