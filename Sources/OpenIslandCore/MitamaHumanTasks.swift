@@ -1,5 +1,16 @@
 import Foundation
 
+/// 島に題・本文を出してよい区分の許可リスト。値は mos_human_tasks.domain の実データ例（personal / business）のうち
+/// 個人側として扱われているものだけ。増やす時は根拠の実データを確かめてから。
+public enum IslandDomainPolicy {
+    static let contentAllowed: Set<String> = ["personal"]
+
+    public static func mayShowContent(domain: String?) -> Bool {
+        guard let domain else { return false }
+        return contentAllowed.contains(domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+}
+
 public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
@@ -41,9 +52,24 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
         return firstLine
     }
 
-    public var isCompany: Bool { domain == "business" }
+    /// 題・本文を島に出してよい区分だけを許可する。会社・nil・未知の区分は閉じる側（会社と同じ扱い）。
+    public var isCompany: Bool { !IslandDomainPolicy.mayShowContent(domain: domain) }
+
+    /// 画面が使う本文の読み口。会社・不明は定型文だけ。
+    public var islandBody: String {
+        isCompany ? Self.companyBodyNotice : (body ?? "（本文なし）")
+    }
+
+    /// 画面が使う実行内容の読み口。会社・不明・振り分け役の件・空は nil。
+    public var islandObjective: String? {
+        guard !isCompany, resumeAgent != "dots-dispatch",
+              let objective = resumeObjective?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !objective.isEmpty else { return nil }
+        return resumeObjective
+    }
 
     static let companyPlaceholder = "会社の件（中身はアプリで）"
+    static let companyBodyNotice = "会社の件です。中身は Hub で確認してください。"
 
     static let senderNames: [String: String] = [
         "grok-relay": "Grok",
@@ -84,7 +110,7 @@ public struct MitamaHumanTaskClient: Sendable {
         transport = { try await session.data(for: $0) }
     }
 
-    init(environment: MitamaEnvironment, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) {
+    public init(environment: MitamaEnvironment, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) {
         self.environment = environment
         self.transport = transport
     }

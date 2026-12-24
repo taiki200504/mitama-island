@@ -107,7 +107,7 @@ extension IslandPanelView {
     @ViewBuilder
     private var mitamaHumanTaskSection: some View {
         let feed = model.mitamaFeed
-        if !feed.humanTasks.isEmpty || feed.humanTaskMessage != nil {
+        if model.mitamaFeedEnabled, !feed.humanTasks.isEmpty || feed.humanTaskMessage != nil {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
                     model.openMitamaHub(path: "/decide")
@@ -122,19 +122,17 @@ extension IslandPanelView {
                             Text("外部入力：\(task.originLabel) から届いた依頼です。金銭・法務・不可逆・対外操作の本人確認は引き続き必要です。MCP の不明な承認は一括許可しません。")
                                 .font(.islandText(size: 11, weight: .medium))
                                 .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
-                            // 会社の件は中身をアプリで見る（島の帯・一覧に写さない）。
+                            // 会社・不明な区分は定型文だけ（モデル側の読み口が伏せる）。
                             if task.isCompany {
-                                Text("会社の件です。中身は Hub で確認してください。")
+                                Text(verbatim: task.islandBody)
                                     .font(.islandText(size: 11, weight: .medium))
                             } else {
-                                Text(verbatim: task.body ?? "（本文なし）")
+                                Text(verbatim: task.islandBody)
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             // Hub で「実行する」と答えたときに積まれるのは本文ではなくこちら。先に同じ文面を見せる。
-                            if task.resumeAgent != "dots-dispatch",
-                               let objective = task.resumeObjective,
-                               !objective.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            if let objective = task.islandObjective {
                                 Text("実行内容")
                                     .font(.islandText(size: 11, weight: .semibold))
                                 Text(verbatim: objective)

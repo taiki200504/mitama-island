@@ -112,7 +112,7 @@ public enum IslandPeekBand: Sendable {
                 subject: .mitamaAlert,
                 elapsed: elapsed(since: oldest.createdAt, now: now),
                 othersWaiting: othersWaiting,
-                headline: shortSessionTitle(oldest.title)
+                headline: oldest.isCompany ? nil : shortSessionTitle(oldest.title)
             )
         }
 

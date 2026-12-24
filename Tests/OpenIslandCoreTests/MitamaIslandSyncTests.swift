@@ -105,10 +105,37 @@ struct MitamaIslandSyncTests {
         #expect(content.headline == "会社の件（中身はアプリで）")
     }
 
-    @Test func anUrgentNoticeCarriesItsTitleAsTheHeadline() throws {
-        let urgent = MitamaNotification(id: 1, level: .urgent, title: "ディスク逼迫", body: "", createdAt: t0)
+    @Test func aPersonalNoticeCarriesItsTitleAsTheHeadline() throws {
+        let urgent = MitamaNotification(id: 1, level: .urgent, title: "ディスク逼迫", body: "", createdAt: t0, domain: "personal")
         let content = try #require(IslandPeekBand.content(for: [], mitamaAlerts: [urgent], now: t0))
         #expect(content.subject == .mitamaAlert)
         #expect(content.headline == "ディスク逼迫")
+    }
+
+    // MARK: - 区分が会社・不明のとき中身を出さない
+
+    @Test(arguments: [#","domain":"business""#, #","domain":"unknown-x""#, #","domain":"""#, ""])
+    func aCompanyOrUnknownDomainNeverExposesTitleBodyOrObjective(domainJSON: String) throws {
+        let json = #"{"id":"t","title":"架空の題","body":"架空の本文","resume_objective":"架空の実行内容","created_at":"2026-12-24T00:00:00Z","source":"grok-relay"\#(domainJSON)}"#
+        let task = try decodeTask(json)
+        #expect(task.isCompany)
+        #expect(task.islandHeadline == "会社の件（中身はアプリで）")
+        #expect(task.islandDetail == nil)
+        #expect(task.islandBody == "会社の件です。中身は Hub で確認してください。")
+        #expect(task.islandObjective == nil)
+    }
+
+    @Test func aPersonalDomainIsTheOnlyOneThatShowsContent() throws {
+        let task = try decodeTask(#"{"id":"t","title":"架空の題","body":"架空の本文","resume_objective":"架空の実行内容","created_at":"2026-12-24T00:00:00Z","domain":" Personal "}"#)
+        #expect(!task.isCompany)
+        #expect(task.islandBody == "架空の本文")
+        #expect(task.islandObjective == "架空の実行内容")
+    }
+
+    @Test(arguments: [nil, "business", "unknown-x"] as [String?])
+    func aCompanyOrUnknownNoticeCarriesNoHeadlineInTheClosedBand(domain: String?) throws {
+        let urgent = MitamaNotification(id: 1, level: .urgent, title: "架空の題", body: "", createdAt: t0, domain: domain)
+        let content = try #require(IslandPeekBand.content(for: [], mitamaAlerts: [urgent], now: t0))
+        #expect(content.headline == nil)
     }
 }

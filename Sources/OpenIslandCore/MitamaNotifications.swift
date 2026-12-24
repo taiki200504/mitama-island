@@ -19,17 +19,24 @@ public struct MitamaNotification: Codable, Equatable, Sendable, Identifiable {
     public let title: String
     public let body: String
     public let createdAt: Date
+    /// 区分（personal / business など）。列が無い行は nil＝不明。
+    public let domain: String?
 
-    public init(id: Int, level: Level, title: String, body: String, createdAt: Date) {
+    /// 題・本文を島に出してよいのは個人側と確認できた行だけ。会社・不明は閉じる側。
+    public var isCompany: Bool { !IslandDomainPolicy.mayShowContent(domain: domain) }
+
+    public init(id: Int, level: Level, title: String, body: String, createdAt: Date, domain: String? = nil) {
         self.id = id
         self.level = level
         self.title = title
         self.body = body
         self.createdAt = createdAt
+        self.domain = domain
     }
 
     private enum CodingKeys: String, CodingKey {
         case id
+        case domain
         case level
         case title
         case body
@@ -46,6 +53,11 @@ public struct MitamaNotification: Codable, Equatable, Sendable, Identifiable {
 public struct MitamaEnvironment: Equatable, Sendable {
     public let url: URL
     public let apiKey: String
+
+    public init(url: URL, apiKey: String) {
+        self.url = url
+        self.apiKey = apiKey
+    }
 
     public static var defaultEnvFileURL: URL {
         FileManager.default.homeDirectoryForCurrentUser

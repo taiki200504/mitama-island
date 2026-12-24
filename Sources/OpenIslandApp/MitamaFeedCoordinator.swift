@@ -28,7 +28,7 @@ final class MitamaFeedCoordinator {
 
     private(set) var humanTasks: [MitamaHumanTask] = []
     private(set) var humanTaskMessage: String?
-    @ObservationIgnored private var humanTaskClient: MitamaHumanTaskClient?
+    @ObservationIgnored private(set) var humanTaskClient: MitamaHumanTaskClient?
 
     private(set) var notifications: [MitamaNotification] = []
     private(set) var isConfigured = false
@@ -73,7 +73,7 @@ final class MitamaFeedCoordinator {
     @ObservationIgnored var onJobCompleted: ((MitamaJobCompletion) -> Void)?
     @ObservationIgnored private var lastJobPollAt: Date?
 
-    @ObservationIgnored private var client: MitamaNotificationClient?
+    @ObservationIgnored private(set) var client: MitamaNotificationClient?
     @ObservationIgnored private(set) var workLog: MitamaWorkLogClient?
     @ObservationIgnored private var proposalClient: MitamaProposalClient?
     @ObservationIgnored private var ambientClient: MitamaAmbientClient?
@@ -82,6 +82,10 @@ final class MitamaFeedCoordinator {
     /// When the queue was last read successfully. Feeds the on-demand gate.
     @ObservationIgnored private var lastSuccessAt: Date?
     @ObservationIgnored private var refreshInFlight = false
+    /// `stop()` ごとに進む世代。止めた後に戻ってきた読み取りが状態を書き戻さないための印。
+    @ObservationIgnored private var generation = 0
+    /// 手動の取り直し（島を開く・復帰）の Task。`stop()` で cancel する。
+    @ObservationIgnored private(set) var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var returnObservers: [NSObjectProtocol] = []
     /// Shown when marking a row read failed, so the row coming back is explained.
     private(set) var notificationMessage: String?
@@ -158,9 +162,20 @@ final class MitamaFeedCoordinator {
         })
     }
 
+    /// 試験用: 資格情報の読み込みを通さずに稼働中の状態へ入る。
+    func installForTesting(client: MitamaNotificationClient, humanTaskClient: MitamaHumanTaskClient?) {
+        self.client = client
+        self.humanTaskClient = humanTaskClient
+        pollTask = Task { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
     func stop() {
+        generation += 1
         pollTask?.cancel()
         pollTask = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        client = nil
         workLog = nil
         humanTaskClient = nil
         humanTasks = []
@@ -198,7 +213,7 @@ final class MitamaFeedCoordinator {
     /// `MitamaRefreshGate`, so a burst of those is one read.
     func refreshIfStale(_ trigger: MitamaRefreshTrigger) {
         guard isRunning else { return }
-        Task { await refresh(trigger: trigger) }
+        refreshTask = Task { [weak self] in await self?.refresh(trigger: trigger) }
     }
 
     func refresh(trigger: MitamaRefreshTrigger = .loop, now: Date = .now) async {
@@ -206,18 +221,25 @@ final class MitamaFeedCoordinator {
               let client else { return }
         refreshInFlight = true
         defer { refreshInFlight = false }
+        let startedGeneration = generation
+        // stop() の後に戻ってきた読み取りは、状態にも通知の中継にも触れない。
+        func stale() -> Bool { startedGeneration != generation || !isRunning }
 
         if let humanTaskClient {
             do {
-                humanTasks = try await humanTaskClient.fetchOpen()
+                let tasks = try await humanTaskClient.fetchOpen()
+                guard !stale() else { return }
+                humanTasks = tasks
                 humanTaskMessage = nil
             } catch {
+                guard !stale() else { return }
                 humanTaskMessage = "外部からの依頼を取得できませんでした"
             }
         }
 
         do {
             let rows = try await client.fetchActionable()
+            guard !stale() else { return }
             notifications = Self.presentable(rows, now: .now)
             lastSuccessAt = now
             for alert in notifications where alert.level == .urgent {
@@ -225,10 +247,14 @@ final class MitamaFeedCoordinator {
             }
             currentInterval = Self.pollInterval
             await refreshJobSummary()
+            guard !stale() else { return }
             if let proposalClient {
-                proposals = await proposalClient.openProposals()
+                let open = await proposalClient.openProposals()
+                guard !stale() else { return }
+                proposals = open
             }
         } catch {
+            guard !stale() else { return }
             // Back off instead of hammering: the usual failure here is being
             // offline, and that can last hours.
             currentInterval = min(currentInterval * 2, Self.maxPollInterval)
@@ -242,7 +268,8 @@ final class MitamaFeedCoordinator {
             jobSummary = nil
             return
         }
-        guard let summary = await workLog.jobSummary() else { return }
+        let before = generation
+        guard let summary = await workLog.jobSummary(), before == generation, isRunning else { return }
         jobSummary = summary
 
         let completions: [MitamaJobCompletion]
