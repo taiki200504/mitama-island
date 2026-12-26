@@ -151,6 +151,33 @@ struct MitamaIslandSyncTests {
         #expect(task.isCompany)
     }
 
+    @Test(arguments: [
+        #""title":"A社の見積を送る""#,
+        #""title":"無害","recommended":"契約する""#,
+        #""title":"無害","options":[{"key":"a","label":"進める","detail":"顧客へ連絡"},{"key":"b","label":"やめる"}]"#,
+        #""title":"ま か・せ た の件""#,
+        #""title":"G\u200bugen の件""#,
+    ])
+    func wordsTheDatabaseTreatsAsCompanyAreHiddenOnAnAllowedDomain(fields: String) throws {
+        let task = try decodeTask("{\"id\":\"t\",\"created_at\":\"2026-12-24T00:00:00Z\",\"domain\":\"mitama\",\(fields)}")
+        #expect(task.isCompany)
+        #expect(task.islandHeadline == "会社の件（中身はアプリで）")
+        #expect(try #require(IslandPeekBand.requestContent(for: [task], now: t0)).headline == nil)
+    }
+
+    @Test(arguments: ["null", "[]", "{}", "7", #"["a",1,null,true]"#, #"[{"key":"a","label":"進める","n":1,"x":null}]"#])
+    func anyShapeOfOptionsStillReadsTheRequest(options: String) throws {
+        let task = try decodeTask("{\"id\":\"t\",\"title\":\"承認して\",\"created_at\":\"2026-12-24T00:00:00Z\",\"domain\":\"mitama\",\"options\":\(options)}")
+        #expect(!task.isCompany)
+        #expect(task.islandHeadline == "承認して")
+    }
+
+    @Test func theReadAsksForEverythingTheCompanyCheckNeeds() throws {
+        let url = try #require(MitamaHumanTaskClient.openTasksURL(environment: MitamaEnvironment(url: URL(string: "https://example.invalid")!, apiKey: "k")))
+        let select = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "select" }?.value)
+        #expect(Set(["domain", "source", "recommended", "options", "resume_objective"]).isSubset(of: Set(select.split(separator: ",").map(String.init))))
+    }
+
     @Test func companyMarkersInTheResumeObjectiveHideContentToo() throws {
         let task = try decodeTask(#"{"id":"t","title":"無害な題","body":"無害な本文","resume_objective":"Gugen の請求を直す","created_at":"2026-12-24T00:00:00Z","domain":"mitama"}"#)
         #expect(task.isCompany)
