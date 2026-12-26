@@ -11,7 +11,7 @@ struct HarnessLaunchConfigurationTests {
         #expect(configuration.scenario == nil)
         #expect(!configuration.presentOverlay)
         #expect(configuration.shouldStartBridge)
-        #expect(configuration.shouldPerformBootAnimation)
+        #expect(!configuration.shouldPerformBootAnimation)
         #expect(configuration.captureDelay == nil)
         #expect(configuration.autoExitAfter == nil)
         #expect(configuration.artifactDirectoryURL == nil)

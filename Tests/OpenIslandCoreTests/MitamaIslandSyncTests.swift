@@ -21,9 +21,9 @@ struct MitamaIslandSyncTests {
 
     // MARK: - 取り直すきっかけ
 
-    @Test func openingTheIslandRefreshesUnlessTheLastReadWasTenSecondsAgo() {
+    @Test func openingTheIslandAlwaysRefreshesEvenJustAfterASuccess() {
         #expect(MitamaRefreshGate.shouldRefresh(.islandOpened, now: t0, lastSuccessAt: t0.addingTimeInterval(-30), inFlight: false))
-        #expect(!MitamaRefreshGate.shouldRefresh(.islandOpened, now: t0, lastSuccessAt: t0.addingTimeInterval(-4), inFlight: false))
+        #expect(MitamaRefreshGate.shouldRefresh(.islandOpened, now: t0, lastSuccessAt: t0.addingTimeInterval(-4), inFlight: false))
     }
 
     @Test func aRefreshNeverStartsWhileOneIsInFlight() {
@@ -102,14 +102,14 @@ struct MitamaIslandSyncTests {
     @Test func aCompanyRequestInTheBandCarriesNoTitle() throws {
         let task = try decodeTask(#"{"id":"t","title":"請求書の送付先","created_at":"2026-12-24T00:00:00Z","source":"grok-relay","domain":"business"}"#)
         let content = try #require(IslandPeekBand.requestContent(for: [task], now: t0))
-        #expect(content.headline == "会社の件（中身はアプリで）")
+        #expect(content.headline == nil)
     }
 
-    @Test func anUrgentNoticeCarriesItsTitleAsTheHeadline() throws {
+    @Test func anUrgentNoticeLeavesTheClosedBandHeadlineEmpty() throws {
         let urgent = MitamaNotification(id: 1, level: .urgent, title: "ディスク逼迫", body: "", createdAt: t0)
         let content = try #require(IslandPeekBand.content(for: [], mitamaAlerts: [urgent], now: t0))
         #expect(content.subject == .mitamaAlert)
-        #expect(content.headline == "ディスク逼迫")
+        #expect(content.headline == nil)
     }
 
     // MARK: - 区分が会社・不明のとき中身を出さない
@@ -125,10 +125,59 @@ struct MitamaIslandSyncTests {
         #expect(task.islandObjective == nil)
     }
 
-    @Test func aPersonalDomainIsTheOnlyOneThatShowsContent() throws {
-        let task = try decodeTask(#"{"id":"t","title":"架空の題","body":"架空の本文","resume_objective":"架空の実行内容","created_at":"2026-12-24T00:00:00Z","domain":" Personal "}"#)
+    @Test(arguments: ["personal", "mitama", "gig", "shop"])
+    func anAllowedDomainShowsTitleAndBody(domain: String) throws {
+        let task = try decodeTask(#"{"id":"t","title":"決める件","body":"一行目","created_at":"2026-12-24T00:00:00Z","domain":"\#(domain)"}"#)
         #expect(!task.isCompany)
-        #expect(task.islandBody == "架空の本文")
-        #expect(task.islandObjective == "架空の実行内容")
+        #expect(task.islandHeadline == "決める件")
+        #expect(task.islandDetail == "一行目")
+    }
+
+    @Test func aMitamaDomainDecisionIsNotTreatedAsCompanyContent() throws {
+        let task = try decodeTask(#"{"id":"t","title":"承認して","body":"続き","created_at":"2026-12-24T00:00:00Z","domain":"mitama"}"#)
+        #expect(!task.isCompany)
+        #expect(task.islandHeadline == "承認して")
+    }
+
+    @Test(arguments: ["Gugenの請求", "ＭＡＫＡＳＥＴＡ案件", "具現化の件"])
+    func companyMarkersInTitleHideContentEvenOnAPersonalDomain(title: String) throws {
+        let task = try decodeTask(#"{"id":"t","title":"\#(title)","body":"個人用の一行","created_at":"2026-12-24T00:00:00Z","domain":"personal"}"#)
+        #expect(task.isCompany)
+        #expect(task.islandDetail == nil)
+    }
+
+    @Test func companyMarkersInBodyHideContentEvenOnAPersonalDomain() throws {
+        let task = try decodeTask(#"{"id":"t","title":"無害な題","body":"makasetaの確認","created_at":"2026-12-24T00:00:00Z","domain":"personal"}"#)
+        #expect(task.isCompany)
+    }
+
+    @Test func companyMarkersInTheResumeObjectiveHideContentToo() throws {
+        let task = try decodeTask(#"{"id":"t","title":"無害な題","body":"無害な本文","resume_objective":"Gugen の請求を直す","created_at":"2026-12-24T00:00:00Z","domain":"mitama"}"#)
+        #expect(task.isCompany)
+        #expect(task.islandObjective == nil)
+    }
+
+    @Test func homeworkSourceDoesNotStealTheBandHeadlineFromANewerRequest() throws {
+        let oldHomework = try decodeTask(
+            #"{"id":"h","title":"古い宿題","created_at":"2026-12-20T00:00:00Z","source":"homework","domain":"personal"}"#
+        )
+        let newer = try decodeTask(
+            #"{"id":"n","title":"今日決める","created_at":"2026-12-24T00:00:00Z","source":"grok-relay","domain":"personal"}"#
+        )
+        let content = try #require(IslandPeekBand.requestContent(for: [oldHomework, newer], now: t0))
+        #expect(content.headline == "今日決める")
+        #expect(content.othersWaiting == 1)
+    }
+
+    @Test func onlyHomeworkRequestsLeaveTheBandHeadlineEmptyButKeepTheCount() throws {
+        let a = try decodeTask(
+            #"{"id":"h1","title":"宿題1","created_at":"2026-12-20T00:00:00Z","source":"homework","domain":"personal"}"#
+        )
+        let b = try decodeTask(
+            #"{"id":"h2","title":"宿題2","created_at":"2026-12-21T00:00:00Z","source":"homework","domain":"personal"}"#
+        )
+        let content = try #require(IslandPeekBand.requestContent(for: [a, b], now: t0))
+        #expect(content.headline == nil)
+        #expect(content.othersWaiting == 1)
     }
 }

@@ -1,13 +1,25 @@
 import Foundation
 
-/// 島に題・本文を出してよい区分の許可リスト。値は mos_human_tasks.domain の実データ例（personal / business）のうち
-/// 個人側として扱われているものだけ。増やす時は根拠の実データを確かめてから。
+/// 島に題・本文を出してよい区分の許可リスト。mos_human_tasks.domain の実データのうち個人側の4つ（決める・承認の大半は mitama）。
+/// business・未知・区分なしは出さない。増やす時は根拠の実データを確かめてから。
 public enum IslandDomainPolicy {
-    static let contentAllowed: Set<String> = ["personal"]
+    static let contentAllowed: Set<String> = ["personal", "mitama", "gig", "shop"]
+
+    /// 題・本文・続きの作業に含まれたら区分に関わらず会社扱い（NFKC・大小無視）。
+    private static let companyMarkers = ["gugen", "具現", "マカセタ", "makaseta"]
 
     public static func mayShowContent(domain: String?) -> Bool {
         guard let domain else { return false }
         return contentAllowed.contains(domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    static func normalizedForCompanyScan(_ text: String) -> String {
+        text.precomposedStringWithCompatibilityMapping.lowercased()
+    }
+
+    public static func mentionsCompany(_ texts: String?...) -> Bool {
+        let haystack = normalizedForCompanyScan(texts.compactMap { $0 }.joined(separator: "\n"))
+        return companyMarkers.contains { haystack.contains($0) }
     }
 }
 
@@ -53,7 +65,10 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
     }
 
     /// 題・本文を島に出してよい区分だけを許可する。会社・nil・未知の区分は閉じる側（会社と同じ扱い）。
-    public var isCompany: Bool { !IslandDomainPolicy.mayShowContent(domain: domain) }
+    public var isCompany: Bool {
+        guard IslandDomainPolicy.mayShowContent(domain: domain) else { return true }
+        return IslandDomainPolicy.mentionsCompany(title, body, resumeObjective)
+    }
 
     /// 画面が使う本文の読み口。会社・不明は定型文だけ。
     public var islandBody: String {

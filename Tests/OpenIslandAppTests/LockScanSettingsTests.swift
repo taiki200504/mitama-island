@@ -14,11 +14,11 @@ struct LockScanSettingsTests {
         return LockScanSettings(store: PreferenceStore(suite: suite))
     }
 
-    @Test("The greeting itself defaults on, the camera check defaults off")
+    @Test("The greeting and its camera check both default off")
     func defaults() {
         let settings = makeSettings()
 
-        #expect(settings.enabled)
+        #expect(settings.enabled == false)
         #expect(settings.usesCamera == false)
     }
 
@@ -26,10 +26,10 @@ struct LockScanSettingsTests {
     func persistsIndependently() {
         let settings = makeSettings()
 
-        settings.enabled = false
+        settings.enabled = true
         settings.usesCamera = true
 
-        #expect(settings.enabled == false)
+        #expect(settings.enabled)
         #expect(settings.usesCamera)
     }
 }

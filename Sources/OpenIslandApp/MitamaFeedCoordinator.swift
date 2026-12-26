@@ -82,6 +82,8 @@ final class MitamaFeedCoordinator {
     /// When the queue was last read successfully. Feeds the on-demand gate.
     @ObservationIgnored private var lastSuccessAt: Date?
     @ObservationIgnored private var refreshInFlight = false
+    /// 取得中に島を開いたとき、終わってから1回だけ取り直す（連打しても待ちは1つ）。
+    @ObservationIgnored private var pendingIslandOpenRefresh = false
     /// `stop()` ごとに進む世代。止めた後に戻ってきた読み取りが状態を書き戻さないための印。
     @ObservationIgnored private var generation = 0
     /// 手動の取り直し（島を開く・復帰）の Task。`stop()` で cancel する。
@@ -191,6 +193,7 @@ final class MitamaFeedCoordinator {
         lastJobPollAt = nil
         lastSuccessAt = nil
         notificationMessage = nil
+        pendingIslandOpenRefresh = false
     }
 
     /// Counts a finished session towards mitama's measure of how much its owner
@@ -213,6 +216,10 @@ final class MitamaFeedCoordinator {
     /// `MitamaRefreshGate`, so a burst of those is one read.
     func refreshIfStale(_ trigger: MitamaRefreshTrigger) {
         guard isRunning else { return }
+        if trigger == .islandOpened && refreshInFlight {
+            pendingIslandOpenRefresh = true
+            return
+        }
         refreshTask = Task { [weak self] in await self?.refresh(trigger: trigger) }
     }
 
@@ -220,7 +227,13 @@ final class MitamaFeedCoordinator {
         guard MitamaRefreshGate.shouldRefresh(trigger, now: now, lastSuccessAt: lastSuccessAt, inFlight: refreshInFlight),
               let client else { return }
         refreshInFlight = true
-        defer { refreshInFlight = false }
+        defer {
+            refreshInFlight = false
+            if pendingIslandOpenRefresh {
+                pendingIslandOpenRefresh = false
+                Task { @MainActor [weak self] in await self?.refresh(trigger: .islandOpened) }
+            }
+        }
         let startedGeneration = generation
         // stop() の後に戻ってきた読み取りは、状態にも通知の中継にも触れない。
         func stale() -> Bool { startedGeneration != generation || !isRunning }
@@ -324,6 +337,7 @@ final class MitamaFeedCoordinator {
         guard let client, let index = notifications.firstIndex(where: { $0.id == notification.id }) else { return }
         let removed = notifications.remove(at: index)
         notificationMessage = nil
+        let startedGeneration = generation
         Task { [weak self] in
             for attempt in 1...2 {
                 do {
@@ -335,8 +349,10 @@ final class MitamaFeedCoordinator {
                     }
                 }
             }
-            guard let self else { return }
-            self.notifications.insert(removed, at: min(index, self.notifications.count))
+            guard let self, startedGeneration == self.generation, self.isRunning else { return }
+            if !self.notifications.contains(where: { $0.id == removed.id }) {
+                self.notifications.insert(removed, at: min(index, self.notifications.count))
+            }
             self.notificationMessage = "既読にできませんでした。もう一度押してください"
         }
     }

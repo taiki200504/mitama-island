@@ -2214,7 +2214,7 @@ final class AppModel {
 
     func startIfNeeded(
         startBridge: Bool = true,
-        shouldPerformBootAnimation: Bool = true,
+        shouldPerformBootAnimation: Bool = false,
         loadRuntimeState: Bool = true
     ) {
         guard !hasStarted else {

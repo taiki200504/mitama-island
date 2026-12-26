@@ -34,6 +34,7 @@ public enum MitamaRefreshGate {
     ) -> Bool {
         if inFlight { return false }
         if trigger == .loop { return true }
+        if trigger == .islandOpened { return true }
         guard let lastSuccessAt else { return true }
         return now.timeIntervalSince(lastSuccessAt) >= coalesceWindow
     }

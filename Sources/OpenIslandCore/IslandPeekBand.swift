@@ -112,8 +112,8 @@ public enum IslandPeekBand: Sendable {
                 subject: .mitamaAlert,
                 elapsed: elapsed(since: oldest.createdAt, now: now),
                 othersWaiting: othersWaiting,
-                // 通知表に区分の列は無い。会社の中身は書き込み側（notify.sh）で落とす。
-                headline: shortSessionTitle(oldest.title)
+                // 通知に会社区分は無い。閉じた帯は種別と件数だけ（題は開いた一覧で見る）。
+                headline: nil
             )
         }
 
@@ -131,13 +131,17 @@ public enum IslandPeekBand: Sendable {
     /// The band for mitama's own waiting requests: who is asking, what, and for how long.
     /// Oldest first, as the agent rows do. Nil when nothing is waiting.
     public static func requestContent(for tasks: [MitamaHumanTask], now: Date = .now) -> Content? {
-        guard let oldest = tasks.min(by: { $0.createdAt < $1.createdAt }) else { return nil }
+        guard let oldestOverall = tasks.min(by: { $0.createdAt < $1.createdAt }) else { return nil }
+        let headlineTask = tasks
+            .filter { !$0.isCompany && $0.source != "homework" }
+            .min(by: { $0.createdAt < $1.createdAt })
+        let featured = headlineTask ?? oldestOverall
         return Content(
-            agent: oldest.originLabel,
-            subject: .mitamaRequest(isApproval: oldest.islandKind == .approval),
-            elapsed: elapsed(since: oldest.createdAt, now: now),
+            agent: featured.originLabel,
+            subject: .mitamaRequest(isApproval: featured.islandKind == .approval),
+            elapsed: elapsed(since: featured.createdAt, now: now),
             othersWaiting: tasks.count - 1,
-            headline: shortSessionTitle(oldest.islandHeadline)
+            headline: headlineTask.map { shortSessionTitle($0.islandHeadline) } ?? nil
         )
     }
 
