@@ -27,9 +27,10 @@ struct HarnessLaunchConfiguration {
             environment["OPEN_ISLAND_HARNESS_START_BRIDGE"],
             default: true
         )
+        // 起動のたびに島を開いて挨拶しない（2026-12-27 本人）。見た目の確認の時だけ環境変数で出す。
         shouldPerformBootAnimation = Self.boolValue(
             environment["OPEN_ISLAND_HARNESS_BOOT_ANIMATION"],
-            default: true
+            default: false
         )
         captureDelay = Self.timeIntervalValue(
             from: environment["OPEN_ISLAND_HARNESS_CAPTURE_DELAY_SECONDS"]

@@ -14,8 +14,9 @@ final class LockScanSettings: PreferenceGroup {
         self.store = store
     }
 
+    /// Off unless the owner turns it on: they asked the island not to greet (2026-12-27).
     var enabled: Bool {
-        get { read(\.enabled, Keys.enabled, true) }
+        get { read(\.enabled, Keys.enabled, false) }
         set { write(\.enabled, Keys.enabled, newValue) }
     }
 

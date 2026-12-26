@@ -107,7 +107,7 @@ extension IslandPanelView {
     @ViewBuilder
     private var mitamaHumanTaskSection: some View {
         let feed = model.mitamaFeed
-        if !feed.humanTasks.isEmpty || feed.humanTaskMessage != nil {
+        if model.mitamaFeedEnabled, !feed.humanTasks.isEmpty || feed.humanTaskMessage != nil {
             VStack(alignment: .leading, spacing: 10) {
                 Button {
                     model.openMitamaHub(path: "/decide")
@@ -122,13 +122,17 @@ extension IslandPanelView {
                             Text("外部入力：\(task.originLabel) から届いた依頼です。金銭・法務・不可逆・対外操作の本人確認は引き続き必要です。MCP の不明な承認は一括許可しません。")
                                 .font(.islandText(size: 11, weight: .medium))
                                 .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
-                            Text(verbatim: task.body ?? "（本文なし）")
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
+                            // 会社・不明な区分は定型文だけ（モデル側の読み口が伏せる）。
+                            if task.isCompany {
+                                Text(verbatim: task.islandBody)
+                                    .font(.islandText(size: 11, weight: .medium))
+                            } else {
+                                Text(verbatim: task.islandBody)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             // Hub で「実行する」と答えたときに積まれるのは本文ではなくこちら。先に同じ文面を見せる。
-                            if task.resumeAgent != "dots-dispatch",
-                               let objective = task.resumeObjective,
-                               !objective.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            if let objective = task.islandObjective {
                                 Text("実行内容")
                                     .font(.islandText(size: 11, weight: .semibold))
                                 Text(verbatim: objective)
@@ -141,7 +145,21 @@ extension IslandPanelView {
                         }
                         .padding(.vertical, 8)
                     } label: {
-                        Text(verbatim: task.title)
+                        // 誰から・何の印・何を聞いているか、の順で一行に出す。
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: "\(task.originLabel) ・ \(task.islandKind == .approval ? "承認" : "決める")")
+                                .font(.islandText(size: 10, weight: .semibold))
+                                .opacity(0.6)
+                            Text(verbatim: task.islandHeadline)
+                                .font(.islandText(size: 12, weight: .semibold))
+                                .lineLimit(2)
+                            if let detail = task.islandDetail {
+                                Text(verbatim: detail)
+                                    .font(.islandText(size: 11, weight: .medium))
+                                    .opacity(0.6)
+                                    .lineLimit(1)
+                            }
+                        }
                     }
                 }
                 if let message = feed.humanTaskMessage {
@@ -245,8 +263,8 @@ extension IslandPanelView {
             VStack(spacing: 0) {
                 ForEach(notifications) { notification in
                     Button {
+                        // Opening the Hub is not answering: the row stays until the owner marks it read.
                         model.openMitamaHub(path: "/decide")
-                        model.mitamaFeed.markRead(notification)
                     } label: {
                         HStack(alignment: .top, spacing: 10) {
                             Circle()
@@ -282,6 +300,16 @@ extension IslandPanelView {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("既読にする") { model.mitamaFeed.markRead(notification) }
+                    }
+                }
+                if let message = model.mitamaFeed.notificationMessage {
+                    Text(message)
+                        .font(.islandText(size: 11, weight: .medium))
+                        .foregroundStyle(IslandDesignPalette.Status.waitingForApproval)
+                        .padding(.horizontal, sessionListSideInset)
+                        .padding(.vertical, 6)
                 }
             }
             .overlay(alignment: .bottom) {

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import os
@@ -27,7 +28,7 @@ final class MitamaFeedCoordinator {
 
     private(set) var humanTasks: [MitamaHumanTask] = []
     private(set) var humanTaskMessage: String?
-    @ObservationIgnored private var humanTaskClient: MitamaHumanTaskClient?
+    @ObservationIgnored private(set) var humanTaskClient: MitamaHumanTaskClient?
 
     private(set) var notifications: [MitamaNotification] = []
     private(set) var isConfigured = false
@@ -72,12 +73,24 @@ final class MitamaFeedCoordinator {
     @ObservationIgnored var onJobCompleted: ((MitamaJobCompletion) -> Void)?
     @ObservationIgnored private var lastJobPollAt: Date?
 
-    @ObservationIgnored private var client: MitamaNotificationClient?
+    @ObservationIgnored private(set) var client: MitamaNotificationClient?
     @ObservationIgnored private(set) var workLog: MitamaWorkLogClient?
     @ObservationIgnored private var proposalClient: MitamaProposalClient?
     @ObservationIgnored private var ambientClient: MitamaAmbientClient?
     @ObservationIgnored private var ambientFetchedAt: Date?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// When the queue was last read successfully. Feeds the on-demand gate.
+    @ObservationIgnored private var lastSuccessAt: Date?
+    @ObservationIgnored private var refreshInFlight = false
+    /// 取得中に島を開いたとき、終わってから1回だけ取り直す（連打しても待ちは1つ）。
+    @ObservationIgnored private var pendingIslandOpenRefresh = false
+    /// `stop()` ごとに進む世代。止めた後に戻ってきた読み取りが状態を書き戻さないための印。
+    @ObservationIgnored private var generation = 0
+    /// 手動の取り直し（島を開く・復帰）の Task。`stop()` で cancel する。
+    @ObservationIgnored private(set) var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var returnObservers: [NSObjectProtocol] = []
+    /// Shown when marking a row read failed, so the row coming back is explained.
+    private(set) var notificationMessage: String?
     @ObservationIgnored private var currentInterval = MitamaFeedCoordinator.pollInterval
     /// Set by `AppModel` when the Watch endpoint is running. Nil is the normal
     /// case — most people never pair a watch.
@@ -125,6 +138,7 @@ final class MitamaFeedCoordinator {
             self.humanTaskClient = MitamaHumanTaskClient(environment: loaded.environment)
             self.ambientClient = MitamaAmbientClient(environment: loaded.environment)
             self.currentInterval = Self.pollInterval
+            self.observeReturns()
 
             while !Task.isCancelled {
                 await self.refresh()
@@ -133,9 +147,37 @@ final class MitamaFeedCoordinator {
         }
     }
 
+    /// Reads again when the Mac wakes or the app comes forward, so the island is
+    /// current the moment someone looks at it instead of up to a minute later.
+    /// Registered once; the coordinator lives as long as the app.
+    private func observeReturns() {
+        guard returnObservers.isEmpty else { return }
+        returnObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { @Sendable [weak self] _ in
+            Task { @MainActor in self?.refreshIfStale(.wake) }
+        })
+        returnObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { @Sendable [weak self] _ in
+            Task { @MainActor in self?.refreshIfStale(.appActivated) }
+        })
+    }
+
+    /// 試験用: 資格情報の読み込みを通さずに稼働中の状態へ入る。
+    func installForTesting(client: MitamaNotificationClient, humanTaskClient: MitamaHumanTaskClient?) {
+        self.client = client
+        self.humanTaskClient = humanTaskClient
+        pollTask = Task { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
     func stop() {
+        generation += 1
         pollTask?.cancel()
         pollTask = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        client = nil
         workLog = nil
         humanTaskClient = nil
         humanTasks = []
@@ -149,6 +191,9 @@ final class MitamaFeedCoordinator {
         learnCard = nil
         jobSummary = nil
         lastJobPollAt = nil
+        lastSuccessAt = nil
+        notificationMessage = nil
+        pendingIslandOpenRefresh = false
     }
 
     /// Counts a finished session towards mitama's measure of how much its owner
@@ -166,25 +211,63 @@ final class MitamaFeedCoordinator {
         Task { await workLog.record(record) }
     }
 
-    func refresh() async {
-        guard let client else { return }
+    /// Reads the queue again because something the owner can see just changed
+    /// (the island opened, the Mac woke, the app came forward). Coalesced by
+    /// `MitamaRefreshGate`, so a burst of those is one read.
+    func refreshIfStale(_ trigger: MitamaRefreshTrigger) {
+        guard isRunning else { return }
+        if trigger == .islandOpened && refreshInFlight {
+            pendingIslandOpenRefresh = true
+            return
+        }
+        refreshTask = Task { [weak self] in await self?.refresh(trigger: trigger) }
+    }
+
+    func refresh(trigger: MitamaRefreshTrigger = .loop, now: Date = .now) async {
+        guard MitamaRefreshGate.shouldRefresh(trigger, now: now, lastSuccessAt: lastSuccessAt, inFlight: refreshInFlight),
+              let client else { return }
+        refreshInFlight = true
+        defer {
+            refreshInFlight = false
+            if pendingIslandOpenRefresh {
+                pendingIslandOpenRefresh = false
+                Task { @MainActor [weak self] in await self?.refresh(trigger: .islandOpened) }
+            }
+        }
+        let startedGeneration = generation
+        // stop() の後に戻ってきた読み取りは、状態にも通知の中継にも触れない。
+        func stale() -> Bool { startedGeneration != generation || !isRunning }
+
         if let humanTaskClient {
-            do { humanTasks = try await humanTaskClient.fetchOpen() }
-            catch { humanTaskMessage = "外部からの依頼を取得できませんでした" }
+            do {
+                let tasks = try await humanTaskClient.fetchOpen()
+                guard !stale() else { return }
+                humanTasks = tasks
+                humanTaskMessage = nil
+            } catch {
+                guard !stale() else { return }
+                humanTaskMessage = "外部からの依頼を取得できませんでした"
+            }
         }
 
         do {
             let rows = try await client.fetchActionable()
+            guard !stale() else { return }
             notifications = Self.presentable(rows, now: .now)
+            lastSuccessAt = now
             for alert in notifications where alert.level == .urgent {
                 watchRelay?.notifyMitamaAlert(alert)
             }
             currentInterval = Self.pollInterval
             await refreshJobSummary()
+            guard !stale() else { return }
             if let proposalClient {
-                proposals = await proposalClient.openProposals()
+                let open = await proposalClient.openProposals()
+                guard !stale() else { return }
+                proposals = open
             }
         } catch {
+            guard !stale() else { return }
             // Back off instead of hammering: the usual failure here is being
             // offline, and that can last hours.
             currentInterval = min(currentInterval * 2, Self.maxPollInterval)
@@ -198,7 +281,8 @@ final class MitamaFeedCoordinator {
             jobSummary = nil
             return
         }
-        guard let summary = await workLog.jobSummary() else { return }
+        let before = generation
+        guard let summary = await workLog.jobSummary(), before == generation, isRunning else { return }
         jobSummary = summary
 
         let completions: [MitamaJobCompletion]
@@ -245,11 +329,31 @@ final class MitamaFeedCoordinator {
         }
     }
 
+    /// Marks one row read — only on the owner's explicit 既読 press, never as a
+    /// side effect of opening the Hub. The row leaves at once; if the write fails
+    /// it comes back after a retry, with a message, instead of vanishing silently
+    /// and reappearing a minute later with no reason.
     func markRead(_ notification: MitamaNotification) {
-        notifications.removeAll { $0.id == notification.id }
-        guard let client else { return }
-        Task {
-            try? await client.markRead(id: notification.id)
+        guard let client, let index = notifications.firstIndex(where: { $0.id == notification.id }) else { return }
+        let removed = notifications.remove(at: index)
+        notificationMessage = nil
+        let startedGeneration = generation
+        Task { [weak self] in
+            for attempt in 1...2 {
+                do {
+                    try await client.markRead(id: removed.id)
+                    return
+                } catch {
+                    if attempt == 1 {
+                        try? await Task.sleep(for: .seconds(2))
+                    }
+                }
+            }
+            guard let self, startedGeneration == self.generation, self.isRunning else { return }
+            if !self.notifications.contains(where: { $0.id == removed.id }) {
+                self.notifications.insert(removed, at: min(index, self.notifications.count))
+            }
+            self.notificationMessage = "既読にできませんでした。もう一度押してください"
         }
     }
 

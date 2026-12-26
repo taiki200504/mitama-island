@@ -1985,16 +1985,22 @@ final class AppModel {
                 subject: $0.subject,
                 elapsed: $0.elapsed,
                 othersWaiting: $0.othersWaiting + (mitamaFeedEnabled ? mitamaFeed.humanTasks.count : 0),
-                sessionTitle: $0.sessionTitle
+                sessionTitle: $0.sessionTitle,
+                headline: $0.headline
             )
         }
         let sessionWaiting = IslandPeekBand.content(for: surfacedSessions, mitamaAlerts: [], now: now)
         let tasks = mitamaFeedEnabled ? mitamaFeed.humanTasks : []
         let waiting: IslandPeekBand.Content?
-        if let oldest = tasks.first {
-            waiting = IslandPeekBand.Content(agent: "GROK", subject: .mitamaAlert,
-                elapsed: IslandPeekBand.elapsed(since: oldest.createdAt, now: now),
-                othersWaiting: tasks.count - 1 + surfacedSessions.filter { $0.phase.requiresAttention }.count)
+        if let request = IslandPeekBand.requestContent(for: tasks, now: now) {
+            // 依頼の出どころ（Grok・Dots・Codex など）と件名を出す。agent を固定しない。
+            waiting = IslandPeekBand.Content(
+                agent: request.agent,
+                subject: request.subject,
+                elapsed: request.elapsed,
+                othersWaiting: request.othersWaiting + surfacedSessions.filter { $0.phase.requiresAttention }.count,
+                headline: request.headline
+            )
         } else {
             waiting = sessionWaiting
         }
@@ -2208,7 +2214,7 @@ final class AppModel {
 
     func startIfNeeded(
         startBridge: Bool = true,
-        shouldPerformBootAnimation: Bool = true,
+        shouldPerformBootAnimation: Bool = false,
         loadRuntimeState: Bool = true
     ) {
         guard !hasStarted else {
@@ -2668,6 +2674,8 @@ final class AppModel {
             NotificationSoundService.play(.islandOpenedByGesture, settings: settings.sound)
         }
         overlay.notchOpen(reason: reason, surface: surface)
+        // Opening is when the owner looks: read the queue now rather than at the next 60s tick.
+        if mitamaFeedEnabled { mitamaFeed.refreshIfStale(.islandOpened) }
     }
     func notchClose() { overlay.notchClose() }
 

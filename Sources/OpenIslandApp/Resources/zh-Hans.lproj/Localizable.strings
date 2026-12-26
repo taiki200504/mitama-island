@@ -1052,6 +1052,8 @@
 
 "island.peek.approval" = "批准";
 "island.peek.question" = "提问";
+"island.peek.decide" = "待决定";
+"island.peek.notice" = "提醒";
 "island.peek.waitingMinutes" = "已等%d分钟";
 "island.peek.moreWaiting" = "还有%d项等待";
 
