@@ -157,12 +157,25 @@ struct MitamaIslandSyncTests {
         #""title":"無害","options":[{"key":"a","label":"進める","detail":"顧客へ連絡"},{"key":"b","label":"やめる"}]"#,
         #""title":"ま か・せ た の件""#,
         #""title":"G\u200bugen の件""#,
+        #""title":"G\ufe0fugen の件""#,
+        #""title":"会\udb40\udd00社の件""#,
+        #""title":"請\u034f求の件""#,
+        #""title":"く\u3099けん、g\u20ddugen""#,
     ])
     func wordsTheDatabaseTreatsAsCompanyAreHiddenOnAnAllowedDomain(fields: String) throws {
         let task = try decodeTask("{\"id\":\"t\",\"created_at\":\"2026-12-24T00:00:00Z\",\"domain\":\"mitama\",\(fields)}")
         #expect(task.isCompany)
         #expect(task.islandHeadline == "会社の件（中身はアプリで）")
         #expect(try #require(IslandPeekBand.requestContent(for: [task], now: t0)).headline == nil)
+    }
+
+    @Test func aCompanyWordInTheSourceIsNotShownAsTheSender() throws {
+        let task = try decodeTask(#"{"id":"t","title":"無害","created_at":"2026-12-24T00:00:00Z","domain":"mitama","source":"gugen-sales-bot"}"#)
+        #expect(task.isCompany)
+        #expect(task.originLabel == "mitama")
+        #expect(try #require(IslandPeekBand.requestContent(for: [task], now: t0)).agent == "mitama")
+        let known = try decodeTask(#"{"id":"t","title":"請求の件","created_at":"2026-12-24T00:00:00Z","domain":"mitama","source":"grok-relay"}"#)
+        #expect(known.originLabel == "Grok")
     }
 
     @Test(arguments: ["null", "[]", "{}", "7", #"["a",1,null,true]"#, #"[{"key":"a","label":"進める","n":1,"x":null}]"#])

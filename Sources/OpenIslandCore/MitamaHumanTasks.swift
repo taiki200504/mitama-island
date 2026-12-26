@@ -20,7 +20,15 @@ public enum IslandDomainPolicy {
         // 空白・記号・見えない文字を挟んだ書き方と、ひらがな書きも同じ語として扱う。
         let folded = text.precomposedStringWithCompatibilityMapping.lowercased()
         let katakana = folded.applyingTransform(.hiraganaToKatakana, reverse: false) ?? folded
-        return String(String.UnicodeScalarView(katakana.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+        // `CharacterSet.alphanumerics` は結合記号も含むので使わない（異体字セレクタなどを挟むと語が一致しなくなる）。
+        return String(String.UnicodeScalarView(katakana.unicodeScalars.filter {
+            guard !$0.properties.isDefaultIgnorableCodePoint else { return false }
+            switch $0.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber: return true
+            default: return false
+            }
+        }))
     }
 
     public static func mentionsCompany(_ texts: String?...) -> Bool {
@@ -62,7 +70,8 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
 
     public var originLabel: String {
         guard let source else { return "mitama" }
-        return Self.senderNames[source] ?? source
+        // 会社の件は、一覧に無い出どころの生の名前も出さない（名前自体に会社の語が入りうる）。
+        return Self.senderNames[source] ?? (isCompany ? "mitama" : source)
     }
 
     /// 承認（権限待ち）か、判断（決める）か。島の印と文言を分ける。

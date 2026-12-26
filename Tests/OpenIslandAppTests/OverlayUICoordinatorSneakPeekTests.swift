@@ -111,7 +111,9 @@ struct OverlayUICoordinatorSneakPeekTests {
         // Long enough for the interrupting peek to expire, the pending
         // timerDone to re-show with its own fresh (short) window, and that
         // window to run out too.
-        try await poll(timeout: .seconds(4)) { coordinator.sneakPeek == nil }
+        // The whole suite runs in parallel on the main actor, so the 0.6s this
+        // needs can stretch well past 4s; `poll` returns as soon as it is done.
+        try await poll(timeout: .seconds(15)) { coordinator.sneakPeek == nil }
 
         #expect(coordinator.sneakPeek == nil)
     }
