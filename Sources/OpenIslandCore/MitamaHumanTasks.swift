@@ -5,8 +5,11 @@ import Foundation
 public enum IslandDomainPolicy {
     static let contentAllowed: Set<String> = ["personal", "mitama", "gig", "shop"]
 
-    /// 題・本文・続きの作業に含まれたら区分に関わらず会社扱い（NFKC・大小無視）。
-    private static let companyMarkers = ["gugen", "具現", "マカセタ", "makaseta"]
+    /// 題・本文・続きの作業・推奨・選択肢・出どころに含まれたら、区分に関わらず会社扱い。
+    /// DB の `mos_is_company_content` と同じ語＋具現。区分は書き手の申告なので、広めに伏せる側へ倒す。
+    private static let companyMarkers = [
+        "gugen", "グゲン", "具現", "マカセタ", "makaseta", "株式会社", "御社", "請求", "見積", "契約", "発注", "取引", "商談", "顧客", "会社",
+    ]
 
     public static func mayShowContent(domain: String?) -> Bool {
         guard let domain else { return false }
@@ -14,12 +17,15 @@ public enum IslandDomainPolicy {
     }
 
     static func normalizedForCompanyScan(_ text: String) -> String {
-        text.precomposedStringWithCompatibilityMapping.lowercased()
+        // 空白・記号・見えない文字を挟んだ書き方と、ひらがな書きも同じ語として扱う。
+        let folded = text.precomposedStringWithCompatibilityMapping.lowercased()
+        let katakana = folded.applyingTransform(.hiraganaToKatakana, reverse: false) ?? folded
+        return String(String.UnicodeScalarView(katakana.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
     }
 
     public static func mentionsCompany(_ texts: String?...) -> Bool {
-        let haystack = normalizedForCompanyScan(texts.compactMap { $0 }.joined(separator: "\n"))
-        return companyMarkers.contains { haystack.contains($0) }
+        let haystack = texts.compactMap { $0 }.map(normalizedForCompanyScan)
+        return companyMarkers.contains { marker in haystack.contains { $0.contains(marker) } }
     }
 }
 
@@ -35,6 +41,24 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
     public var resumeAgent: String? = nil
     /// business / personal など。business は島に中身を出さない。
     public var domain: String? = nil
+    /// 推奨と選択肢は画面に出さず、会社の件かどうかの判定にだけ使う。
+    var recommended: String? = nil
+    var options: JSONText? = nil
+
+    /// 形を決めずに、JSON の中の文字列だけを集める（選択肢の形が変わっても依頼の読み取りを落とさない）。
+    struct JSONText: Decodable, Equatable, Sendable {
+        let text: String
+
+        init(from decoder: Decoder) throws {
+            if let list = try? decoder.singleValueContainer().decode([JSONText].self) {
+                text = list.map(\.text).joined(separator: "\n")
+            } else if let object = try? decoder.singleValueContainer().decode([String: JSONText].self) {
+                text = object.values.map(\.text).joined(separator: "\n")
+            } else {
+                text = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+            }
+        }
+    }
 
     public var originLabel: String {
         guard let source else { return "mitama" }
@@ -67,7 +91,7 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
     /// 題・本文を島に出してよい区分だけを許可する。会社・nil・未知の区分は閉じる側（会社と同じ扱い）。
     public var isCompany: Bool {
         guard IslandDomainPolicy.mayShowContent(domain: domain) else { return true }
-        return IslandDomainPolicy.mentionsCompany(title, body, resumeObjective)
+        return IslandDomainPolicy.mentionsCompany(title, body, resumeObjective, recommended, source, options?.text)
     }
 
     /// 画面が使う本文の読み口。会社・不明は定型文だけ。
@@ -98,7 +122,7 @@ public struct MitamaHumanTask: Decodable, Identifiable, Equatable, Sendable {
     ]
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, source, domain
+        case id, title, body, source, domain, recommended, options
         case resumeObjective = "resume_objective"
         case resumeAgent = "resume_agent"
         case createdAt = "created_at"
@@ -134,7 +158,7 @@ public struct MitamaHumanTaskClient: Sendable {
     public static func openTasksURL(environment: MitamaEnvironment) -> URL? {
         environment.endpoint("mos_human_tasks", queryItems: [
             .init(name: "status", value: "eq.open"),
-            .init(name: "select", value: "id,title,body,resume_objective,created_at,source,resume_agent,domain"),
+            .init(name: "select", value: "id,title,body,resume_objective,created_at,source,resume_agent,domain,recommended,options"),
             .init(name: "order", value: "created_at.asc"),
         ])
     }
